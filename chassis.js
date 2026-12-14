@@ -6,7 +6,8 @@ import { shellUnit as size } from './render-grid.js'
 import { curbs } from './roads.js'
 import * as T from 'three'
 import { scene, voxels, bots, blocks, dist } from './world.js'
-import { clear, level, canal, streetFloor, streetOpen, inCanal } from './layout.js'
+import { clear, level, canal, streetFloor, streetOpen, waterDepth, inCanal } from './layout.js'
+import { lineOpen } from './navigation.js'
 
 const ink = '#0b102b',
   alloy = '#485576',
@@ -259,8 +260,9 @@ function walkTop(o,dx,dz){
   o.x=x
   o.z=z
 }
-// Ground machines can clamber back out after a splashdown. Preserve
-// their momentum and use the same street surfaces as pedestrian jumps.
+export const wadingLimit = .55
+
+// Grounded service machines use the same shallow shelf as pedestrians.
 function afloat(o){
   return !o.altitude&&!o.air&&(inCanal(o.x,o.z)||!dry(o.x,o.z,.51))
 }
@@ -283,7 +285,7 @@ function settleShell(o,before,heading){
   }
 }
 function launch(o, kick = true) {
-  if (o.role === 'Kite' || o.air) return false
+  if (o.role === 'Kite' || o.air || (o.role==='Roller' && afloat(o) && waterDepth(o.x,o.z)>=wadingLimit)) return false
   const angle = o.wall ? wallAngle(o) : 0
   const normal = o.wall && { s: Math.sin(angle), c: Math.cos(angle) }
   o.air = {
@@ -313,7 +315,7 @@ function spawn(role, x, z, wall = null) {
   bots.push(o)
   return o
 }
-export function fleet(precinct,stairs=[]) {
+export function fleet(precinct,stairs=[],precinctPatrol=false) {
   const b = precinct.block
   const trio = [spawn('Roller', -77, 78), spawn('Weaver', b.x - 4, face(b), b), spawn('Kite', -40, 76)]
   let index = 0
@@ -325,6 +327,17 @@ export function fleet(precinct,stairs=[]) {
   }
   spawn('Roller', 5, 23)
   spawn('Kite', 12, 20)
+  let policeKite
+  if(precinctPatrol){
+    const bay=[5.5,4.2,7.2,9].flatMap(radius=>Array.from({length:16},(_,i)=>({
+      x:precinct.x+Math.cos(i*Math.PI/8)*radius,z:precinct.z+Math.sin(i*Math.PI/8)*radius,
+    }))).find(p=>clear(p.x,p.z,1.7)&&lineOpen(precinct,p,.4))
+    if(bay){
+      policeKite=spawn('Kite',bay.x,bay.z)
+      Object.assign(policeKite,{jade:'kite',name:'Precinct patrol Kite',shortPatrol:true,altitude:2.2})
+      policeKite.g.position.y=2.32
+    }
+  }
   const machines = bots.filter((o) => o.machine)
   // Keep the entire rolling patrol, including its turnaround, off stair landings.
   for(const o of machines){
@@ -352,8 +365,10 @@ export function fleet(precinct,stairs=[]) {
       if (!o.borrowed) {
         const previousX = o.x
         const a = time * 0.47 + home.x * 0.3
-        const x = home.x + Math.sin(a) * (home.wall ? 3 * Math.cos(home.wall.turn) : fly ? 4 : 2.4)
-        const z = home.z - 3 * Math.sin(a) * Math.sin(home.wall?.turn || 0) + (fly ? Math.cos(a) * 2 : 0)
+        const patrolX=o.shortPatrol ? 1.1 : 4
+        const patrolZ=o.shortPatrol ? 1.1 : 2
+        const x = home.x + Math.sin(a) * (home.wall ? 3 * Math.cos(home.wall.turn) : fly ? patrolX : 2.4)
+        const z = home.z - 3 * Math.sin(a) * Math.sin(home.wall?.turn || 0) + (fly ? Math.cos(a) * patrolZ : 0)
         if (clear(x, z, 0.42, fly)) {
           o.x = x
           o.z = z
@@ -366,7 +381,7 @@ export function fleet(precinct,stairs=[]) {
         o.wall = home.wall
         o.side = 0
         o.air = null
-        o.altitude = o.wall ? 3 + Math.sin(a * 1.6) * 2 : fly ? 4 + Math.sin(a) * 0.5 : 0
+        o.altitude = o.wall ? 3 + Math.sin(a * 1.6) * 2 : fly ? (o.shortPatrol?2.2:4) + Math.sin(a) * 0.5 : 0
         if (role === 'Roller') {
           // Back up on the return leg instead of snapping through half a turn.
           o.yaw = -Math.PI / 2
@@ -421,14 +436,19 @@ export function fleet(precinct,stairs=[]) {
     const fly = o.role === 'Kite',
       wheel = o.role === 'Roller',
       hot = o.boost > time
+    const wet = !fly && afloat(o)
+    if(wheel && wet && waterDepth(o.x,o.z)>=wadingLimit){
+      stopShell(o)
+      return
+    }
     const speed = wheel ? (hot ? 27 : sprint ? 18 : 11) : fly ? (sprint ? 15 : 9) : sprint ? 10 : 6
-    const pace = !fly&&afloat(o) ? 3 : o.carrying ? (hot?14:sprint?11:7) : speed * (mag && sprint ? 1.3 : 1)
+    const pace = wet ? (wheel ? 1.8 : 3) : o.carrying ? (hot?14:sprint?11:7) : speed * (mag && sprint ? 1.3 : 1)
     const dx = o.wall ? u : u * cs + v * sn,
       dz = o.wall ? v : v * cs - u * sn
     if (fly || wheel) {
       const norm = Math.max(1, Math.hypot(dx, dz))
       const before=o.altitude
-      pilot(o, dt, dx / norm, dz / norm, pace, hot, !fly&&afloat(o))
+      pilot(o, dt, dx / norm, dz / norm, pace, hot, wheel)
       if (o.air) {
         o.air.vy -= 22 * dt
         o.altitude = Math.max(0, o.altitude + o.air.vy * dt)
@@ -464,7 +484,7 @@ export function fleet(precinct,stairs=[]) {
       o.phase += scale * Math.hypot(dx, dz)
     }
   }
-  return { trio, animate, toggle, control, machines, launch }
+  return { trio, policeKite, animate, toggle, control, machines, launch }
 }
 
 // Service ports sit on the side or rear, away from story sockets at the entrance.

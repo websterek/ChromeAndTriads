@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bots, cars, dist, props, robot, scene, stride } from './world.js'
+import { bots, cars, dist, props, robot, scene, stride, walkStride } from './world.js'
 import { clear, level } from './layout.js'
 import { lineOpen, chasePoint } from './navigation.js'
 
@@ -60,7 +60,7 @@ function cover(at, except) {
   }
   return props.find((c) => level(c) < 1 && dist(c, at) < 0.72)
 }
-export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, tip, earn }) {
+export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, underFire, tip, earn }) {
   const fighters = new Map(),
     shots = []
   const gang = []
@@ -90,7 +90,7 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
       o.g.position.z = o.z
     }
     s.cue.visible = s.hand.visible = s.aimLine.visible = false
-    s.attack = s.recovery = s.shelter = null
+    s.attack = s.recovery = s.shelter = s.flank = null
   }
   function release(o) {
     const s = fighters.get(o)
@@ -112,21 +112,23 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
   function fire(o, s, a) {
     // One bolt per combatant. Reuse its mesh across shots.
     const g = (s.bolt ??= mesh(cube, s.color))
-    g.scale.set(0.24, 0.24, o.cop ? 1.3 : .86)
+    const width=a.plasma ? .36 : .24
+    g.scale.set(width,width,a.plasma ? 2.1 : o.cop ? 1.3 : .86)
     g.rotation.y = o.g.rotation.y
     g.position.set(o.x, level(o) + 1.3, o.z)
     g.visible = true
-    shots.push({ g, x: o.x, z: o.z, dx: a.dx, dz: a.dz, range: a.speed > 13 ? 21 : 18, speed:a.speed ?? 13, owner: o })
+    shots.push({ g, x:o.x, z:o.z, dx:a.dx, dz:a.dz, range:a.plasma?27:21, speed:a.speed,
+      owner:o, controlled:!!(o.jade||o.linkRecovery), plasma:a.plasma })
     const muzzle = {x:o.x+a.dx*.65,z:o.z+a.dz*.65}
     fx.spray(muzzle,level(o)+1.4,s.color,12,a.dx*7,a.dz*7)
     fx.spray(muzzle,level(o)+1.4,0xffeee0,5,a.dx*4,a.dz*4)
     alarm(o, 14)
-    sound('pulse',o)
+    sound(a.plasma?'beam':'pulse',o)
   }
   function advance(dt, police, controlled) {
     for (let i = shots.length - 1; i >= 0; i--) {
       const b = shots[i]
-      const {p,jump,ride}=b.owner.gang ? controlled : police
+      const {p,jump,ride}=b.owner.gang||b.controlled ? controlled : police
       let amount = dt * (b.speed ?? 13),
         stop = false
       while (amount > 0 && !stop) {
@@ -141,8 +143,8 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
           hitCover(obstacle,b,.65)
           stop = true
         }
-        if (!stop && level(p) + jump < 1.3 && dist(b, p) < (ride ? 1.65 : 0.78)) {
-          impact(b.owner, ride ? 5 : 10,b)
+        if (!stop && p && level(p) + jump < 1.3 && dist(b, p) < (ride ? 1.65 : 0.78)) {
+          impact(b.owner, ride ? 5 : b.plasma ? 19 : 10,b)
           stop = true
         }
       }
@@ -192,10 +194,59 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
     }
     return best
   }
+  function takeCover(o,target,s,time,tactical){
+    s.shelter=shelter(o,target,s)
+    if(!s.shelter)return false
+    s.shelter.peekAt=time+dist(o,s.shelter)/4.85+(tactical ? .15 : .22)
+    s.ready=Math.max(s.ready+(tactical ? .30 : .76),s.shelter.peekAt+.43)
+    return true
+  }
+  function clearLane(o,target){
+    if(!lineOpen(o,target,.17))return false
+    const dx=target.x-o.x,dz=target.z-o.z
+    const length=dx*dx+dz*dz
+    if(length<.1)return true
+    for(const group of [cars,props])for(const obstacle of group){
+      if(obstacle===target || level(obstacle)>1.3 || !obstacle.rigid.isActive())continue
+      const rx=obstacle.x-o.x,rz=obstacle.z-o.z
+      const along=(rx*dx+rz*dz)/length
+      if(along<.04||along>.96)continue
+      const gap=Math.hypot(rx-dx*along,rz-dz*along)
+      if(gap>(obstacle.type?2.6:.74))continue
+      if(!obstacle.type)return false
+      const local=obstacle.rigid.getLocalPoint({x:o.x+dx*along,y:o.z+dz*along})
+      if(Math.abs(local.x)<1.17&&Math.abs(local.y)<2.42)return false
+    }
+    return true
+  }
+  function flank(o,target,s,time,dt,side){
+    if(!s.flank || s.flank.until<=time || dist(o,s.flank)<.65){
+      s.flank=null
+      if(s.flankCheck>time)return false
+      s.flankCheck=time+.3
+      const d=dist(o,target)||1
+      const dx=(target.x-o.x)/d,dz=(target.z-o.z)/d
+      position: for(const sign of [side,-side])for(const spacing of [3.8,6]){
+        const q={x:o.x+sign*dz*spacing+dx,z:o.z-sign*dx*spacing+dz,until:time+1.6}
+        if(!clear(q.x,q.z,.6) || !clearLane(o,q) || !clearLane(q,target) ||
+          [...fighters.values()].some(other=>other!==s&&other.flank&&dist(other.flank,q)<2.5))continue
+        s.flank=q
+        break position
+      }
+    }
+    if(!s.flank)return false
+    const {x,z}=o, to=s.flank
+    const step=Math.min(1,dt*4.9/Math.max(.05,dist(o,to)))
+    move(o,(to.x-x)*step,(to.z-z)*step)
+    walkStride(o,x,z,dt)
+    return true
+  }
   function engage(o, target, ctx, brawler = false) {
     const { time, dt, p, jump, ride } = ctx
     const pressure = o.cop ? (ctx.stars ?? 1) : 0
-    const range = pressure >= 3 ? 16 : 13
+    const tactical=!!ctx.campaign||pressure>=3||o.factionGuard||o.gang&&!o.practice
+    const plasma=o.jade==='torq'
+    const range = plasma ? 21 : tactical ? 16 : 13
     const d = dist(o, target),
       dx = (target.x - o.x) / (d || 1),
       dz = (target.z - o.z) / (d || 1)
@@ -208,26 +259,50 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
     )
       return false
     const s = equip(o)
+    const track=s.track
+    const since=time-(track?.at??time)
+    const tracking=tactical && track?.target===target && since>0 && since<.2 &&
+      Math.hypot(target.x-track.x,target.z-track.z)<since*14
+    const lead=tracking?Math.min(.33,d/55)/since:0
+    const leadX=lead*(target.x-(track?.x??target.x))
+    const leadZ=lead*(target.z-(track?.z??target.z))
+    s.track={target,x:target.x,z:target.z,at:time}
     const melee = !ride && d < 2.1
     if(s.shelter){
       const q=s.shelter
       if(melee || time>=s.ready || Math.hypot(q.block.x-q.bx,q.block.z-q.bz)>1)s.shelter=null
       else {
-        const to=time<s.ready-.79?q:q.peek
+        const to=time<q.peekAt?q:q.peek
         const range=dist(o,to), step=Math.min(1,dt*4.85/(range||1))
-        move(o,(to.x-o.x)*step,(to.z-o.z)*step)
-        stride(o,range>.1?4.85:0,dt)
+        const {x,z}=o
+        move(o,(to.x-x)*step,(to.z-z)*step)
+        walkStride(o,x,z,dt,false)
         o.g.rotation.y=Math.atan2(-dx,-dz)
         if(range<.3 && to===q)o.g.children[0].position.y=-.24
         return true
       }
     }
-    const sight = d < range && lineOpen(o, target, 0.17)
+    const planningShot=tactical&&!melee&&!brawler&&!s.attack&&!s.recovery
+    const sight=d<range&&(planningShot
+      ? clearLane(o,{x:target.x+leadX,z:target.z+leadZ})
+      : lineOpen(o,target,.17))
+    if(planningShot){
+      if(sight && !(s.coverCheck>time) && underFire(o,target)){
+        s.coverCheck=time+1.6
+        if(takeCover(o,target,s,time,true))return true
+      }
+      if(!sight&&d<range+3&&flank(o,target,s,time,dt,ctx.side??s.turn))return true
+      if(sight)s.flank=null
+    }
     if (!s.attack && !s.recovery && sight && time >= s.ready && (melee || !brawler)
-        && ![...fighters.values()].some(other=>other.attack && time-other.attack.start<(pressure>=3?.19:.27))) {
-      const duration = melee ? .48 : pressure >= 3 ? .38 : pressure ? .49 : .56
-      s.attack = { start: time, duration, melee, dx: d ? dx : 0, dz: d ? dz : -1, distance: d,
-        speed: pressure >= 3 ? 19 : 15 }
+        && ![...fighters.entries()].some(([ally,other])=>ally!==o && other.attack &&
+          dist(ally,o)<18 && time-other.attack.start<(tactical?.18:.27))) {
+      const duration = melee ? (tactical?.39:.48) : plasma ? .56 : tactical ? .36 : pressure ? .49 : .56
+      const ax=target.x-o.x+(melee?0:leadX), az=target.z-o.z+(melee?0:leadZ)
+      const reach=Math.hypot(ax,az)
+      s.attack = { start:time,duration,melee,dx:reach?ax/reach:0,dz:reach?az/reach:-1,distance:reach,
+        speed:plasma?24:tactical?22:15,plasma }
+      s.flank=null
       s.cue.geometry = melee ? arc : ring
       s.cue.visible = s.hand.visible = true
       tone(melee ? 180 : 490)
@@ -266,7 +341,8 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
       if (t >= 1) {
         s.attack = null
         s.recovery = { ...a, start: time }
-        s.ready = time + (a.melee ? 1.06 : pressure >= 3 ? .73 : pressure ? .99 : 1.3)
+        const delay=a.melee ? (tactical ? .69 : .98) : plasma ? .84 : tactical ? .59 : pressure ? .87 : 1.15
+        s.ready=time+delay
         s.turn *= -1
         if (a.melee) {
           const x = p.x - o.x,
@@ -278,7 +354,7 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
             dist(p, o) < 2.22 &&
             x * a.dx + z * a.dz >= 0.48 * dist(p, o) &&
             lineOpen(o, p, 0.15)
-          if (hit) impact(o, 14)
+          if (hit) impact(o, o.jade==='kael'?21:14)
           sound(hit?'hit':'swing',o)
         } else {
           s.cue.visible = s.aimLine.visible = false
@@ -288,7 +364,7 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
       return true
     }
     if (s.recovery) {
-      const t = (time - s.recovery.start) / 0.34
+      const t = (time - s.recovery.start) / (tactical?.25:.34)
       if (t < 1) {
         stride(o, 0, dt)
         if (s.recovery.melee) lunge(o, s.recovery, 1 - t)
@@ -299,10 +375,7 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
       }
       const ranged=!s.recovery.melee
       cancel(o)
-      if(ranged && !melee && time<s.ready && !ride){
-        s.shelter=shelter(o,target,s)
-        if(s.shelter)s.ready+=pressure>=3?.48:.76
-      }
+      if(ranged && !melee && time<s.ready && !ride)takeCover(o,target,s,time,tactical)
     }
     if (!sight || (brawler && !melee) || d > 10) return false
     // Keep an opening for a counterattack. Step away or circle during recovery.
@@ -311,9 +384,10 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
     const x = (dx * retreat + dz * side) * dt,
       z = (dz * retreat - dx * side) * dt
     const next = { x: o.x + x, z: o.z + z }
+    const beforeX=o.x,beforeZ=o.z
     if (!cover(next) && !bots.some((b) => b !== o && b.g && (!b.cop || b.active) && dist(next, b) < 1.1))
       move(o, x, z)
-    stride(o, 2.4, dt)
+    walkStride(o,beforeX,beforeZ,dt,false)
     o.g.rotation.y = Math.atan2(-dx, -dz)
     return true
   }
@@ -389,9 +463,9 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
   function tickGang(ctx) {
     if (!gang.length) return
     const { time, dt, p } = ctx
-    if (dist(p, arena) > 26 || ctx.ride || level(p) > 1.3) return finish()
+    if (!ctx.holding && (dist(p, arena) > 26 || ctx.ride || level(p) > 1.3)) return finish()
     for (const [i, o] of gang.entries()) {
-      if (o.recruited) continue
+      if (o.recruited || o.linkRecovery) continue
       const s = fighters.get(o)
       s.badge.position.set(o.x, 0.1, o.z)
       s.badge.scale.setScalar(o.resolve === 2 ? 1 : 0.72)
@@ -403,14 +477,21 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
         }
         continue
       }
-      if (engage(o, p, ctx, o.practice || i === 0)) continue
+      if(ctx.holding){
+        cancel(o)
+        if(dist(o,p)<4+i*1.5 && lineOpen(o,p,.2)){
+          stride(o,0,dt)
+          o.g.rotation.y=Math.atan2(o.x-p.x,o.z-p.z)
+          continue
+        }
+      }else if (engage(o, p, ctx, o.practice || i === 0)) continue
       const dPlayer=dist(o,p)
       const flank={x:p.x+(p.z-o.z)*.62,z:p.z-(p.x-o.x)*.62}
-      const next = chasePoint(o, i===0 && dPlayer>4 && clear(flank.x,flank.z) && lineOpen(o,flank,.5)?flank:p, time),
-        d = dist(o, next) || 1
-      move(o, ((next.x - o.x) * dt * 5.85) / d, ((next.z - o.z) * dt * 5.85) / d)
-      stride(o, 5, dt)
-      o.g.rotation.y = Math.atan2(o.x - p.x, o.z - p.z)
+      const next = chasePoint(o, !ctx.holding && i===0 && dPlayer>4 && clear(flank.x,flank.z) && lineOpen(o,flank,.5)?flank:p, time)
+      const {x,z}=o
+      const scale=Math.min(1,dt*5.85/Math.max(.01,dist(o,next)))
+      move(o,(next.x-x)*scale,(next.z-z)*scale)
+      walkStride(o,x,z,dt)
     }
     if (gang.every((o) => !o.resolve)) {
       if (!finishAt) finishAt = time + 0.6

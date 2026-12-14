@@ -32,7 +32,7 @@ import {bandsOverlap,collisionBase,collisionHeight} from './collisionHeight.js'
 import { drawbridge, freightX, onFreight } from './drawbridge.js'
 import { cityDevices, deviceHints, linkLift, liftControl } from './devices.js'
 import { supply } from './gear.js'
-import { openRetail, dressVale, robotModel } from './world.js'
+import { openRetail, dressVale, robotModel, voxels } from './world.js'
 import { brands, trades, looks, fitting } from './retail.js'
 import { branches } from './skills.js'
 import { walkInside, localAction, liftInside } from './interiors.js'
@@ -83,12 +83,12 @@ import { reserveStreet, addresses, markets, buildRail, buildCrossings, blocks, f
 import { lines as railLines, platforms, service, departure, takeTrain, driveTrain, releaseTrain, berth } from './rail.js'
 import { swingEffects, coilEffects, meteor, unobstructed } from './combatGear.js'
 import { streetFights, strikePose, flinch } from './fighting.js'
-import { inspection, fleet, relayNetwork, specs, wallRepairs, wallAngle, airmail } from './chassis.js'
+import { inspection, fleet, relayNetwork, specs, wallRepairs, wallAngle, airmail, wadingLimit } from './chassis.js'
 import { streets, trials } from './streets.js'
 import { villages } from './world.js'
 import { talents } from './skills.js'
 import { airwaves, sites, pads } from './airwaves.js'
-import { soundtrack, stations, channels } from './audio.js'
+import { soundtrack, stations, channels, motorType } from './audio.js'
 import { titleScene } from './title.js'
 import { briefs, operations } from './operations.js'
 import { streamCrowd, makeWarden, makeTalon, fitTalon, animateTalon, finishes, den, openEntrance } from './world.js'
@@ -130,6 +130,7 @@ import {
   roofs,
   markRoofDoors,
   stride,
+  walkStride,
   room,
   furnish,
   cull,
@@ -357,7 +358,7 @@ function tuner(back=false){
     [...choices,
       ['Radio off',()=>reopen(()=>tuneRadio(0)),['sound','Keep street sounds']],
       ['Next track',()=>reopen(skipSong),['play','Skip on this station','.']],
-      ...(back?[['Settings',()=>settings('Audio',1)]]:[])],'tuner')
+    ],'tuner',null,back?()=>settings('Audio',1):null)
   const active=panel.actions[data.radio?data.radio-1:channels.length-1]
   active.setAttribute('aria-pressed','true')
   active.focus?.()
@@ -441,7 +442,7 @@ function settings(section='', focus=0) {
     ['Language & hints',()=>settings('Language & hints'),['keys','Language and HUD shortcuts']],
   ]
   menu(page?'Settings  /  '+page:'Settings', 'Changes save automatically.',options,'settings',null,
-    page?()=>settings():null)
+    page?()=>settings():boot?null:pauseMenu)
   panel.actions[focus]?.focus?.()
 }
 const { points, tree, has } = talents(data, menu, save, tone, trains, stockist)
@@ -505,18 +506,18 @@ function heal() {
   tip('Cell used • Hull repaired')
 }
 function startZeroDay(quick){
-  const eject=()=>{
+  const eject=(voluntary=true)=>{
     if(host===hero)return
     if(mergedBody() && shellHealth<=0)return showShutdown()
-    breakLink()
+    breakLink(true,voluntary)
     tip('Ghost-Drive ejected • Q for a new frame')
   }
   jade=zeroDay(data,{
-    hero,menu,panel,save,tip,fx,place,placeCore,insert,open:lineOpen,kite:machines.trio[2],
+    hero,menu,panel,save,tip,fx,placeCore,insert,open:lineOpen,kite:machines.policeKite,
     say:(...lines)=>radio.play(null,...lines),
     impact(power){motion.kick(power);music.contact('clang',power)},
     sites:[landmarks[12],den,landmarks[11],precinct,landmarks[25],landmarks[5]],
-    host:()=>host,time:()=>time,player,ride:()=>ride,release:eject,
+    host:()=>host,time:()=>time,player,ride:()=>ride,release:()=>eject(false),
     available:()=>!inside&&!job&&!pin&&!relayMission.tracked()&&!surveying()&&!following()&&!tracing()&&!cupSession&&!railTrip&&!sprint&&!match&&!street.active(),
     route:trackCampaign,
     focus(){snapFocus(hero.x,0,hero.z)},
@@ -528,7 +529,6 @@ function startZeroDay(quick){
       if(!energy && shellHealth>0)damageHull(shellHealth,'Firewall overload')
     },
     fighting:()=>time-attackTime<5||time-(lastHit?.at??-10)<5||heat>0,
-    hit(amount,o){damageHull(amount,o.name+' • Bolt',host,o);flash('#ff4535');motion.kick(.45)},
     pin:o=>pin=o,jobs:phone.dispatch,eject,
     comms:communicator,relayBrief,relayKnown:()=>relayMission.known(),
     relayProgress:()=>relayMission.count(),relayTracked:()=>relayMission.tracked(),
@@ -539,7 +539,24 @@ function startZeroDay(quick){
     },
     outages:()=>life.sites.filter(o=>outageAt(o)).length,
     hasJob:()=>job?.type||fieldJobs.current()?.title||factions.current()?.title, mend(){health=energy=100;shellHealth=jade.heavy()?140:65},
-    steer(o,x,z){move(o,x,z)},
+    cancelCombat:o=>fights.cancel(o),
+    fight(o,p,dt,side,anchor){
+      const brawler=['kael','samurai','twin'].includes(o.jade)
+      const context={time,dt,p,jump,ride,campaign:true,side}
+      if(fights.engage(o,p,context,brawler))return
+      const d=dist(o,p)
+      const approach=dist(p,anchor)
+      const offset=brawler?2.8:4
+      const flank=approach>.5
+        ? {x:p.x+(p.z-anchor.z)/approach*side*offset,z:p.z-(p.x-anchor.x)/approach*side*offset}
+        : {x:p.x+side*offset,z:p.z}
+      const destination=d>4.5&&clear(flank.x,flank.z,.55)&&lineOpen(o,flank,.4)?flank:p
+      const next=chasePoint(o,destination,time)
+      const {x,z}=o
+      const factor=Math.min(1,dt*(brawler?6.2:4.7)/Math.max(.05,dist(o,next)))
+      move(o,(next.x-x)*factor,(next.z-z)*factor)
+      walkStride(o,x,z,dt)
+    },
     walk(o,x,z,dt){
       const before={x:o.x,z:o.z}
       move(o,x*dt,z*dt)
@@ -576,13 +593,21 @@ function begin(quick = false) {
   )
 }
 const continuing = zeroSlot ? !!data.jade : !!(data.intro || data.chapter || (!data.pendingIntro && (data.jobs || data.rep)))
+function pauseMenu() {
+  menu('Paused','',[
+    ['Resume game',()=>{},['play','Return to the city','Esc']],
+    ['Settings',settings,['settings','Audio, display and language']],
+    ['New Game',()=>newGame(pauseMenu),['play','Start a separate campaign run']],
+    ['Main Menu',()=>returnToMainMenu(),['home','Save and return to the title screen']],
+  ],'pause')
+}
 function returnToMainMenu(message = 'Continue will resume your saved campaign checkpoint. Temporary jobs and borrowed bodies end when you leave.') {
   menu('Return to Main Menu', message, [
     ['Save and return',()=>{
       if(!save())return returnToMainMenu('Could not save your game. Keep playing or try saving again.')
       location.reload()
     },['home','Save your campaign and open the title screen']],
-  ],'settings',null,crewDeck)
+  ],'settings',null,pauseMenu)
 }
 function newGame(back = null) {
   const campaign = zeroSlot ? 'Zero-Day Syndicate' : 'Ghost Signal'
@@ -725,8 +750,10 @@ function menu(title, body, options = [], layout = '', actor = null, parent = nul
   }
   const slots = panel.querySelectorAll('[data-action-slot]')
   let slot = 0
-  const back = [parent ? 'Back  [Esc]' : 'Close  [Esc]', parent || (() => {})]
-  const choices = panel.oncancel && layout === 'reply' ? options : [...options, back]
+  panel.systemMenu = layout === 'pause' || layout === 'settings' || (layout === 'tuner' && !!parent)
+  const backKey = boot || panel.systemMenu || ['talk','reply'].includes(layout) ? 'Esc' : 'Tab'
+  const back = [parent ? 'Back' : 'Close  ['+backKey+']', parent || (() => {})]
+  const choices = layout === 'pause' || (panel.oncancel && layout === 'reply') ? options : [...options, back]
   for (const choice of choices) {
     const [label, action, detail] = choice
     const button = document.createElement('button')
@@ -968,6 +995,9 @@ function weaponRack(){
 function atStarterLoft() {
   return inside===den && !!data.block.home && host.altitude>0
 }
+function streetExit(site) {
+  return site===den ? {x:site.x+1.6,z:site.z+3.5} : {x:site.x,z:site.z}
+}
 function openStarterLoft() {
   // Tweak gives Vex the loft above the garage. It uses the same lift,
   // bunk and amenities as the purchasable Night Crew loft.
@@ -986,7 +1016,8 @@ function exit(to = inside) {
   room.visible = false
   host.altitude = 0
   inside = null
-  place(host, to.x + (to === den ? 1.6 : 0), to.z + (to === den ? 3.5 : 0))
+  const door=streetExit(to)
+  place(host,door.x,door.z)
   snapFocus(host.x,level(host),host.z)
   if(!film&&!shutdown)transitionScene(false,true)
 }
@@ -1379,7 +1410,7 @@ const radioQuest = airwaves(data, {
   },
   finish: finishJob,
 })
-const machines = fleet(precinct,stairs)
+const machines = fleet(precinct,stairs,zeroSlot)
 const repairs = wallRepairs(data, { earn, bypass: (pattern, done) => ops.repairBoard(pattern, done) })
 const post = airmail(data, { earn, tip, menu })
 const grounded = new WeakMap()
@@ -1514,12 +1545,6 @@ function crewDeck(section='') {
         },['bolt','Face two rivals on this block for ₡250']]]:[]),
       ...(multiplayer.enabled?[['City online',multiplayer.open,['play','Tag, checkpoint rally and rivals']]]:[]),
     ],
-    'Help & settings':()=>[
-      ['Field guide',controls,['keys','Controls and discoveries','F1']],
-      ['Settings',settings,['settings','Audio, display and language']],
-      ['Radio tuner',()=>tuner(),['radio','Choose station and track','F6']],
-      ['New Game',()=>newGame(()=>crewDeck('Help & settings')),['play','Start a separate campaign run']],
-    ],
   }
   if(typeof section==='string' && Object.hasOwn(groups,section)){
     return menu(section,'',groups[section](),'crew',null,
@@ -1536,8 +1561,7 @@ function crewDeck(section='') {
       ['Gear & upgrades',()=>crewDeck('Gear & upgrades'),['skills','Inventory, skills and shops']],
       ['Games & races',()=>crewDeck('Games & races'),['flag','Races, fights and arcade games']],
       ['The Block',()=>blockLife.open('',crewDeck),['home','Apartments, businesses and local services','F3']],
-      ['Help & settings',()=>crewDeck('Help & settings'),['settings','Field guide, audio and display']],
-      ['Main Menu',()=>returnToMainMenu(),['home','Save and return to the title screen']],
+      ['Field guide',controls,['keys','Controls and discoveries','F1']],
     ],'crew')
 }
 function quests() {
@@ -1741,24 +1765,27 @@ function flightDeck() {
     'hangar',
   )
 }
-// The hotwire objective provides a local getaway car, never a personal registration.
-function dockGetaway(locked){
-  const spot=deliverySpace()
-  if(!spot)return tip('No space at the docks • Take a street car')
-  const car=vehicle(spot.x,spot.z,'Apex',host.g.rotation.y)
-  car.taken=true
-  car.jadeLocked=locked
+function dockGetaway(site,locked){
+  const bays=[...curbs(5)].filter(p=>dist(p,site)>6 && dist(p,site)<22)
+    .sort((a,b)=>Math.abs(dist(a,site)-11)-Math.abs(dist(b,site)-11))
+  const spot=bays.find(p=>freeParking(p)&&lineOpen(site,p,.45))||deliverySpace(site)
+  if(!spot)return
+  const car=vehicle(spot.x,spot.z,'Apex',spot.angle??0)
+  Object.assign(car,{taken:true,jadeLocked:locked,jadeGetaway:true})
   attachBody(car)
   vehiclesAndCargo.push(car)
   return car
 }
-function deliverySpace(){
+function freeParking(point){
+  return clear(point.x,point.z,2.7)&&
+    !cars.some(o=>dist(o,point)<4.2)&&!props.some(o=>dist(o,point)<3.6)&&
+    !bots.some(o=>!o.inDoor&&(!o.cop||o.active)&&dist(o,point)<2.8)
+}
+function deliverySpace(origin=host){
   for(let r=3.7;r<=16;r+=1.3)for(let k=0;k<16;k++){
     const a=k*Math.PI/8
-    const point={x:host.x+Math.cos(a)*r,z:host.z+Math.sin(a)*r}
-    if(clear(point.x,point.z,2.7)&&lineOpen(host,point)&&
-      !cars.some(o=>dist(o,point)<4.2)&&!props.some(o=>dist(o,point)<3.6)&&
-      !bots.some(o=>!o.inDoor&&(!o.cop||o.active)&&dist(o,point)<2.8))return point
+    const point={x:origin.x+Math.cos(a)*r,z:origin.z+Math.sin(a)*r}
+    if(freeParking(point)&&lineOpen(origin,point))return point
   }
 }
 const moorings=canalAccess.flatMap(x=>[-1,1].map(side=>({
@@ -1825,7 +1852,7 @@ function drivingProfile(frame){
   if(frame.machine || frame.jade==='janitor' || Object.hasOwn(specs,frame.role))return 'device'
   if(frame.jade==='brute'||frame.jade==='torq')return 'heavy'
   if(frame===hero)return 'all'
-  if(frame.role==='Engineer')return 'work'
+  if(frame.role==='Engineer'||frame.role==='Salvage tech')return 'work'
   return pilotFrames.has(frame.role)?'pilot':'road'
 }
 function drivingRestriction(vehicle, flight=false){
@@ -2426,8 +2453,9 @@ function shuttle(to) {
     $('coach').hidden = false
     $('coach-sign').textContent = '09　 →　 ' + tr(to.name)
     $('coach-help').textContent = tr('Stay aboard until the bus stops')
-    music.play([1,3,2,1])
+    music.contact('rail-close',.7)
     bus.start(busStops.indexOf(to), () => {
+      music.contact('rail-open',.65)
       $('coach').hidden = true
       $('hud').hidden = false
       place(host, to.x, to.z)
@@ -2611,7 +2639,7 @@ function communicator() {
   options.push(
     ['District leads',()=>districtLeads(),['map','Optional investigations and local contracts']],
     ['Dispatch • Street jobs',phone.dispatch,['car','Earn Scrap by carrying parcels or passengers']],
-    ['Trade market',jade.market,['job','Check Scrap-Net prices and maintenance bays']],
+    ['Trade market',()=>jade.market(communicator),['wallet','Check Scrap-Net prices and maintenance bays']],
   )
   menu('Scrap-Net communicator','<p>Orders from Tweak, district leads and Dispatch work.</p>',options,'phone')
 }
@@ -3358,7 +3386,7 @@ function gridPoint(event) {
   if (event.air) return { x: 73, z: 100, angle: Math.PI / 2 }
   if (event.road)
     return startGrid(event, (x, z, angle) =>
-      [-2, 0, 2].every((n) => clear(x + n * Math.sin(angle), z + n * Math.cos(angle), 1.5, event.airborne)),
+      [-2, 0, 2].every((n) => clear(x + n * Math.sin(angle), z + n * Math.cos(angle), 1.5, event.airborne,event.altitude)),
     )
   const target = starts.find((s) => s.event === event)
   const grid =
@@ -3385,6 +3413,8 @@ function leaveCup() {
   pin = previousPin
   Object.assign(racer, original)
   place(racer, original.x, original.z)
+  racer.g.position.y=level(racer)
+  racer.g.rotation.y=racer.angle
   racer.g.children[0].scale.z = 1 - (original.damage || 0) * 0.12
   racer.rigid.setTransform({ x: racer.x, y: racer.z }, -racer.angle)
   racer.rigid.setLinearVelocity(velocity)
@@ -3475,7 +3505,8 @@ function enterCup(event, trial) {
     if(restricted)return menu(event.type,restricted,[['Play Mini Games',miniGames]],'race')
   }
   if (search?.car === racer) return menu(event.type, 'FLAGGED', [['Play Mini Games', miniGames]])
-  const grid = gridPoint(event)
+  const raceEvent=event.airborne ? {...event,altitude:event.altitude??racer.height} : event
+  const grid = gridPoint(raceEvent)
   if (!grid)
     return menu('Play Mini Games', 'The starting grid is busy. Try another stage or let traffic pass.', [
       ['Play Mini Games', miniGames],
@@ -3496,6 +3527,7 @@ function enterCup(event, trial) {
     'altitude',
     'flying',
     'lift',
+    'liftSpan',
     'climb',
     'bank',
     'pitch',
@@ -3572,11 +3604,11 @@ function enterCup(event, trial) {
     racer.tuned = racer === talon
     racer.stabilized = racer === raceTaxi
   }
-  startRace(event.airborne ? { ...event, altitude: racer.height } : event, rallyRing[0])
-  if (event.airborne) {
-    racer.altitude = racer.height
+  startRace(raceEvent, rallyRing[0])
+  if (raceEvent.airborne) {
+    racer.altitude = racer.liftSpan = raceEvent.altitude
     racer.flying = true
-    racer.g.position.y = focus.y = racer.height
+    racer.g.position.y = focus.y = raceEvent.altitude
   }
   stageRace(job,true)
 }
@@ -3592,17 +3624,17 @@ function derbyAction(run){
   if(derby||pin!==derbyArena||!derbyArena||!ride||job||heat||level(ride)>1||ride.flying||ride.boat||ride.tool||
     dist(ride,derbyArena)>4||Math.abs(ride.speed)>2)return ''
   if(!run)return 'Enter Foundry derby'
-  if(derbyArena.starts.some(point=>cars.some(c=>dist(c,point)<4))){
+  if(derbyNeedsReset || derbyEntrants.some(c=>c.damage>=.9 || dist(c,derbyArena)>22)){
+    derbyNeedsReset=true
+    tip('Derby crew resetting the lineup • Come back shortly')
+    return 'Derby staging occupied'
+  }
+  if(derbyEntrants.some(rival=>cars.some(c=>!c.derbyEntry&&dist(c,rival)<4))){
     tip('Wait for traffic to clear the starting area')
     return 'Derby staging occupied'
   }
-  const entrants=derbyArena.starts.map((point,i)=>{
-    const rival=vehicle(point.x,point.z,'Apex',Math.atan2(point.x-ride.x,point.z-ride.z))
-    attachBody(rival)
-    Object.assign(rival,{derbyTarget:ride,tuned:true,top:15,name:'Derby rival '+(i+1)})
-    vehiclesAndCargo.push(rival)
-    return rival
-  })
+  const entrants=derbyEntrants
+  for(const rival of entrants)rival.derbyTarget=ride
   ride.rigid.setLinearVelocity({x:0,y:0})
   ride.rigid.setAngularVelocity(0)
   ride.speed=0
@@ -3614,19 +3646,18 @@ function derbyAction(run){
 }
 function stopDerby(won=false){
   if(!derby)return
-  for(const rival of derby.entrants){
-    streetWorld.destroyBody(rival.rigid)
-    scene.remove(rival.g)
-    cars.splice(cars.indexOf(rival),1)
-    vehiclesAndCargo.splice(vehiclesAndCargo.indexOf(rival),1)
-  }
+  for(const rival of derby.entrants)rival.derbyTarget=null
+  derbyNeedsReset=true
   derby=null
   if(pin===derbyArena)pin=null
   if(won){blockLife.gain(3);earn(520)}
   else tip('Foundry derby ended')
 }
 function derbyTick(dt){
-  if(!derby)return
+  if(!derby){
+    if(derbyNeedsReset)resetDerbyLineup()
+    return
+  }
   derby.remaining-=dt
   if(derby.entrants.every(o=>o.damage>=.9))return stopDerby(true)
   if(ride!==derby.car||ride.damage>=.9||derby.remaining<=0||dist(ride,derbyArena)>33)return stopDerby()
@@ -3995,7 +4026,7 @@ function localWalkers(p,reach){
     Math.abs(o.x-p.x)<reach && Math.abs(o.z-p.z)<reach)
 }
 function canYield(o){
-  return o!==host && o.step && !o.type && !o.cop && !o.machine && !o.gang && !o.aid && !o.fall &&
+  return o!==host && o.step && !o.type && !o.cop && !o.machine && !o.gang && !o.aid && !o.fall && !o.defeated &&
     !o.journey && !o.upper && o.deck===undefined && !o.motorist && o!==job?.rider && !(o.talk>time)
 }
 let nextBump=0
@@ -4011,7 +4042,7 @@ function bump(hit,speed){
   if(time<nextBump)return
   nextBump=time+.32
   const person=b.role && !b.machine
-  if(person && !b.fall && !b.aid){
+  if(person && !b.fall && !b.aid && !b.defeated){
     if(canYield(b)){
       if(speed>15)startFall(b,-nx*4,-nz*4,.94)
       else {
@@ -4056,8 +4087,35 @@ function move(o, dx, dz, r=.48, speed=0) {
   }
 }
 function inWater(o){
-  return !inside&&!ride&&!o.machine&&!o.upper&&!level(o)&&!jump&&
+  return !inside&&!ride&&(!o.machine||o.role==='Roller'&&!o.air)&&!o.upper&&!level(o)&&!jump&&
     (submerged(o.x,o.z)||sea(o.x,o.z))&&!fieldJobs.supports(o.x,o.z)
+}
+function canSwim(o){
+  return o.role!=='Roller' && !['dig','brute','torq'].includes(o.jade) && !(o===hero&&jade?.exposed())
+}
+function flooding(o){
+  return !canSwim(o)&&inWater(o)&&waterDepth(o.x,o.z)>=wadingLimit
+}
+let floodedChassis=null
+const floodGrace=2.6
+const floodWarning=()=>host===hero?'Core flooding • Head for shore':'Chassis flooding • Release the link with R'
+function chassisWaterContact(dt){
+  if(!flooding(host)){
+    floodedChassis=null
+    return
+  }
+  if(floodedChassis?.actor!==host){
+    floodedChassis={actor:host,elapsed:0}
+    tip(floodWarning())
+    fx.spray(host,.13,0x88dada,18)
+    music.contact('wet',.9)
+    motion.kick(.38)
+  }
+  floodedChassis.elapsed+=dt
+  if(floodedChassis.elapsed>=floodGrace){
+    damageHull(Math.max(100,health,shellHealth),'Chassis shorted in deep water')
+    floodedChassis=null
+  }
 }
 function resumeFall(falling){
   takeoff=falling
@@ -4133,7 +4191,7 @@ const nearbyBot = () =>
   nearest(
     bots,
     host,
-    (o) => o.g && !o.machine && !o.inDoor && !(o.fear>time) && !o.hero && !o.cop && !o.gang && o !== host && Math.abs(level(o) - level(host)) < 1.6,
+    (o) => o.g && !o.machine && !o.inDoor && !o.defeated && storyPresent(o) && !(o.fear>time) && !o.hero && !o.cop && !o.gang && o !== host && Math.abs(level(o) - level(host)) < 1.6,
   )
 const abilities = {
   ...Object.fromEntries(Object.entries(specs).map(([k, v]) => [k, v[0]])),
@@ -4189,7 +4247,7 @@ function hack() {
         o !== host && storyPresent(o) && !o.factionGuard && !o.escort && !o.pontoon && Number.isFinite(targetLevel(o)) &&
         (!o.rail || (!job && !heat && !street.active() && dist(o,host)<3.5)) &&
         (!host.upper || o.roof===host.upper) &&
-        !o.hero && !o.inDoor && !(o.linkOffline>time) && !(o.gang && !o.resolve) &&
+        !o.hero && !o.inDoor && !o.defeated && !(o.linkOffline>time) && !(o.gang && !o.resolve) &&
         !o.fall &&
         (!o.cop || o.active) &&
         dist(host, o) < (data.boost ? 18 : 12) + (runs.done(17)?3:0) &&
@@ -4307,6 +4365,7 @@ function witnessed(p, facing = false) {
       storyPresent(o) &&
       (!o.cop || o.active) &&
       !o.fall &&
+      !o.defeated &&
       !(o.dazed > time) &&
       (!facing || (o.g && (p.x-o.x)*-Math.sin(o.g.rotation.y)+(p.z-o.z)*-Math.cos(o.g.rotation.y)>dist(o,p)*.26)) &&
       dist(o, p) < range &&
@@ -4409,6 +4468,7 @@ function meetRook() {
   )
 }
 let switchUntil=0
+const releasedBodies=new Map()
 function transfer(bot) {
   if (!Number.isFinite(targetLevel(bot))) return tip('No controls • Hold U to tow cargo')
   if (railDriverBlocked(bot)) return tip(drivingRestriction())
@@ -4428,6 +4488,7 @@ function takeControls(bot,consoleAccess=false) {
   fx.burst(bot, level(bot) + 1, 0x33ffff)
   scatter(host, bot, 0x33ffff)
   const dx=host.x-bot.x, dz=host.z-bot.z
+  const previous=host
   const scale=Math.min(1,3.8/Math.max(1,Math.hypot(dx,dz)))
   linkCamera={x:dx*scale,z:dz*scale,turn:Math.sign(dx||1)*.12,age:0}
   switchUntil=time+.85
@@ -4448,6 +4509,8 @@ function takeControls(bot,consoleAccess=false) {
     host={...bot,x:train.x,z:bot.rail.z,altitude:bot.rail.height}
     if(!pin?.field)pin=null
   }else host=bot
+  endBodyReaction(bot,true)
+  if(previous!==host)leaveBorrowedBody(previous,!consoleAccess)
   if (bot.roof) linkLift(bot,hero)
   if (!consoleAccess && has('Echo')) energy = Math.min(100, energy + 15)
   host.reportUsed = false
@@ -4481,11 +4544,14 @@ function board(car, leaving) {
   boarding = { car, leaving, side, door: hatch, t: 0, x: host.x, z: host.z }
   if (!car.bike&&!car.boat) car.g.add(hatch)
   hatch.position.set(1.16 * side, 1.29, -1.05)
-  music.contact('door',.66,side*.45)
 }
 function animateDoor(actor, b, dt) {
   const hatch = b.door
   const { car, side, leaving } = b
+  const heavy=car.tool||car.canFly||car.type==='Hauler'
+  const volume=nearVolume(car,19)*(inside ? .2 : .8)
+  const pan=stereoPan(car)
+  if(!b.t && dt>0)music.contact(car.bike||car.boat?'bike-mount':heavy?'cab-open':'car-open',volume,pan)
   b.t += dt
   const t = Math.min(1, b.t / 0.64)
   const u = leaving ? 1 - t : t
@@ -4502,6 +4568,7 @@ function animateDoor(actor, b, dt) {
   actor.g.children[1].rotation.x = sit * 1.25
   hatch.rotation.y = side * 1.3 * Math.sin(Math.PI * T.MathUtils.smoothstep(u, 0.18, 1))
   if (t === 1) {
+    if(!car.bike&&!car.boat)music.contact(heavy?'cab-close':'car-close',volume,pan)
     car.g.remove(hatch)
     actor.g.rotation.z = 0
     actor.g.position.set(actor.x, level(actor), actor.z)
@@ -4511,10 +4578,7 @@ function animateDoor(actor, b, dt) {
 function boardFrame(dt) {
   if (boarding?.leaving && (held('KeyD','ArrowRight') !== held('KeyA','ArrowLeft') ||
       held('KeyS','ArrowDown') !== held('KeyW','ArrowUp'))) dt = 1
-  if (boarding && animateDoor(host, boarding, dt)) {
-    boarding = null
-    music.contact('door')
-  }
+  if (boarding && animateDoor(host, boarding, dt)) boarding = null
 }
 function drive() {
   if (host.upper && !host.upper.h && !host.upper.carrier) return tip('Return to street level first')
@@ -4575,6 +4639,7 @@ function drive() {
   const restricted=drivingRestriction(c)
   if(restricted)return tip(restricted)
   if (c.jadeLocked) return tip('Hotwire this van with E')
+  if (c.derbyEntry) return tip('Derby crew vehicle • Bring your own car')
   if (c.burning) return tip('Suppress fire')
   if (c.exploded && c.damage>=.9) return tip('Wrecked vehicle • Repair it before boarding')
   vertical.reset(host)
@@ -4679,6 +4744,7 @@ const life = cityLife({
   energy: () => energy,
   spend: (n) => (energy = clamp(energy - n, 0, 100)),
   scatter,
+  present:storyPresent,
   voice(o,line){
     if(time<nextStreetVoice||panel.open||film||!$('comms').hidden)return
     nextStreetVoice=time+2.6
@@ -5102,7 +5168,7 @@ function action(run = false) {
       const up = !host.altitude
       if (run) {
         plan.trip = {from:host.altitude,progress:0}
-        tone(540)
+        music.contact('lift-start',.75)
       }
       return up ? (inside===den ? 'Lift to apartment' : 'Lift to balcony') : 'Lift to lobby'
     }
@@ -5487,6 +5553,8 @@ const skills = {
   Medic: 'Rebuild',
   Engineer: 'Field repair',
   Officer: 'False report',
+  'Signal tech': 'Ghost beacon',
+  'Salvage tech': 'Magnetic winch',
 }
 let skillReady = 0,
   boosted = null,
@@ -5551,7 +5619,34 @@ function skill() {
   }
   if (time < skillReady) return tip('Skill recharging • ' + Math.ceil(skillReady - time) + 's')
   if (energy < 25) return tip('Skill needs 25 link energy')
+  let message
   switch (host.role) {
+    case 'Signal tech': {
+      const dir=aimDirection(true,aim)
+      const point=[12,8,4].map(d=>({x:host.x+dir.x*d,z:host.z+dir.z*d}))
+        .find(p=>clear(p.x,p.z,.4)&&lineOpen(host,p,.15))
+      if(!point)return tip('Aim at open ground to place the ghost beacon')
+      Object.assign(lure,{...point,until:time+6})
+      lure.g.position.set(point.x,level(host),point.z)
+      fx.burst(point,level(host)+.3,0x68d8ff)
+      message='Ghost beacon • Local patrols investigate for 6s'
+      break
+    }
+    case 'Salvage tech': {
+      const dir=aimDirection(true,aim)
+      const target=nearest(props,host,o=>{
+        const d=dist(o,host)
+        return d>1.8 && d<8 && o.rigid.isActive() && Math.abs(level(o)-level(host))<.7 &&
+          ((o.x-host.x)*dir.x+(o.z-host.z)*dir.z)/d>.68 && lineOpen(host,o,.15)
+      })
+      if(!target)return tip('Aim at loose cargo within 8 m')
+      const d=dist(target,host)
+      const scale=Math.min(5.6,(d-1.8)*1.6)/d
+      pushCargo(target,(host.x-target.x)*scale,(host.z-target.z)*scale,host,.04,.05)
+      fx.spray(target,level(target)+.5,0xffd26c,9)
+      message='Cargo pulled • Use it for cover or to weigh down a switch'
+      break
+    }
     case 'Resident': {
       const hidden = nearest(caches, host, o => !data.found.includes(caches.indexOf(o)))
       if (!hidden) {
@@ -5606,7 +5701,7 @@ function skill() {
   scatter(host, host, 0x33ffff)
   tone(720)
   flash('#54f6ff')
-  tip(skills[host.role] + ' activated' + (boosted === host ? ' • 8s' : ''))
+  tip(message || skills[host.role] + ' activated' + (boosted === host ? ' • 8s' : ''))
 }
 const warden = makeWarden()
 function hitPatrol(b) {
@@ -5619,9 +5714,9 @@ function hitPatrol(b) {
   } else fx.burst(b,b.y,0xff72dc)
   return true
 }
-function airPatrol(dt, p, tracking = true, target = p) {
+function airPatrol(dt, p, tracking = true, target = p, holding = false) {
   const { g, warning, rotors } = warden
-  if (!tracking || (inside && host===hero) || disguised || rating() < 3 || warden.jammed > time) {
+  if (!tracking || disguised || rating() < 3 || warden.jammed > time) {
     g.visible = warning.visible = false
     return
   }
@@ -5639,7 +5734,7 @@ function airPatrol(dt, p, tracking = true, target = p) {
   const dx = target.x - g.position.x,
     dz = target.z - g.position.z,
     d = Math.hypot(dx, dz)
-  const clearView = d < 24 && lineOpen(g.position,target,.2,true)
+  const clearView = !holding && d < 24 && lineOpen(g.position,target,.2,true)
   const remaining = Math.max(0,d-(clearView ? 4 : 1.5))
   const closing = Math.min(d>24 ? 30 : (ride ? 17 : 10) + rating(), remaining*3)
   warden.speed = T.MathUtils.damp(warden.speed, closing, 4, dt)
@@ -5702,6 +5797,11 @@ function hitCover(o,b,power=1){
 const fights = streetFights({
   hitCover,
   move, fx, tone, alarm, tip,
+  underFire(enemy,target){
+    if(target!==host || strikeFacing?.actor!==host || punchTime===attackTime || time-attackTime>.24)return false
+    const yaw=strikeFacing.yaw
+    return -(enemy.x-host.x)*Math.sin(yaw)-(enemy.z-host.z)*Math.cos(yaw)>.86*dist(enemy,host)
+  },
   sound(kind,o){music.contact(kind,.75*nearVolume(o),stereoPan(o))},
   earn(sum){
     earn(sum)
@@ -5709,19 +5809,23 @@ const fights = streetFights({
     crownBattle=false
   },
   impact(enemy, amount, shot) {
-    const remote = !jade && !enemy.gang && host !== hero
+    const targetsControlled=enemy.jade||shot?.controlled||enemy.linkRecovery
+    const remote = !jade && !enemy.gang && !targetsControlled && host !== hero
     if (!remote && shot && !ride && slide?.actor===host && time-slide.start>.12 && time-slide.start<.39)return
     if (remote ? time<bodySafeUntil : stun > 0 || time < dashUntil || boarding) return
     const p = remote ? hero : player()
-    const attacker=enemy.practice?'Sparring':enemy.gang?'Wire Dogs':'Police'
-    damageHull(enemy.practice?Math.min(amount,Math.max(0,(host===hero?health:shellHealth)-1)):amount,attacker+(shot?' • Bolt':' • Strike'),enemy.gang?host:hero,enemy)
+    const attacker=enemy.jade?enemy.name:enemy.practice?'Sparring':enemy.gang?'Wire Dogs':targetsControlled&&enemy.role!=='Officer'?'Former host':'Police'
+    const attackName=shot?.plasma?' • Plasma':shot?' • Bolt':' • Strike'
+    const damage=enemy.practice?Math.min(amount,Math.max(0,(host===hero?health:shellHealth)-1)):
+      shot?.plasma&&jade?.heavy()?Math.ceil(amount*.65):amount
+    damageHull(damage,attacker+attackName,enemy.gang||targetsControlled?host:hero,enemy)
     if (remote) {
       bodySafeUntil=time+.75
       fx.spray(hero,level(hero)+1.2,0xff7546,10,hero.x-enemy.x,hero.z-enemy.z)
       music.contact('hit')
       return
     }
-    stun = .75
+    stun = enemy.jade || enemy.cop&&rating()>=3 ? .49 : .75
     recoilAt = time
     recoilSide = Math.sign((enemy.x-p.x)*Math.cos(p.g.rotation.y)-(enemy.z-p.z)*Math.sin(p.g.rotation.y)) || 1
     if (ride && shot) hitCover(ride,shot,.72)
@@ -5797,16 +5901,19 @@ function recallOfficer(cop,dt,p) {
     return
   }
   const next=chasePoint(cop,available?door:precinct,time)
+  const {x,z}=cop
   const dx=next.x-cop.x,dz=next.z-cop.z
   const step=Math.min(1,dt*2.7/Math.max(.1,Math.hypot(dx,dz)))
   move(cop,dx*step,dz*step)
-  stride(cop,2.7,dt)
-  cop.g.rotation.y=Math.atan2(-dx,-dz)
+  walkStride(cop,x,z,dt)
 }
 
 function policeStatus(){
   const target=jade||host===hero?player():hero
-  if(!heat || (inside && host===hero) || disguised || boostedNow('Scout') || outageAt(target))return ''
+  if(!heat || disguised || boostedNow('Scout'))return ''
+  if(inside && (jade || host===hero))return response.active.length
+    ? tr('Police covering the exit • Lose them outside') : tr('Police responding to the entrance')
+  if(outageAt(target))return ''
   if(level(target)>=1.3)return warden.g.visible ? tr('Air patrol') : ''
   if(!response.ready(1,4))return tr('Incident reported • Dispatch pending')
   if(!response.active.length)return tr('Dispatch searching for a free patrol')
@@ -5819,7 +5926,9 @@ function policeStatus(){
 
 function police(dt, controlled) {
   const remote = !jade && host !== hero
-  const p = remote ? hero : controlled
+  const door = inside ? streetExit(inside) : null
+  const holding = !!door && !remote
+  const p = remote ? hero : door || controlled
   const bodyJump = remote ? 0 : jump
   const bodyRide = remote ? null : ride
   const fooled = lure.until > time && !inside && dist(lure, p) < 28
@@ -5829,30 +5938,32 @@ function police(dt, controlled) {
   if (wave.visible) wave.scale.setScalar(0.3 + 15 * (time - waveTime))
   const target = fooled ? lure : p
   const offline = (!inside || remote) && outageAt(p)
-  const safe = (inside && !remote) || cupSession || job?.course || street.active() || match || sprint
+  const safe = cupSession || job?.course || street.active() || match || sprint
   const tracking = !safe && !offline && !disguised && !boostedNow('Scout')
   const stars = tracking ? rating() : 0
-  response.tick(dt, time, stars, p, target, bodyJump, safe?[]:emergencies.calls,controlled)
-  airPatrol(dt, p, response.ready(3,12), target)
-  if(sirenCar && (!sirenCar.priority || sirenCar.taken || dist(sirenCar,controlled)>=75))
+  response.tick(dt, time, stars, p, target, bodyJump, safe?[]:emergencies.calls,door||controlled,holding)
+  airPatrol(dt, p, response.ready(3,12), target, holding)
+  const listener=door||controlled
+  if(sirenCar && (!sirenCar.priority || sirenCar.taken || dist(sirenCar,listener)>=75))
     silencePolice()
   if(time>=nextSiren){
-    const car=nearest(response.onSignal,controlled)
-    if(car && dist(car,controlled)<75){
+    const car=nearest(response.onSignal,listener)
+    if(car && dist(car,listener)<75){
       stopSiren?.()
       sirenCar=car
-      stopSiren=music.contact('siren',1-T.MathUtils.smoothstep(dist(car,controlled),5,75),stereoPan(car))
+      const volume=(1-T.MathUtils.smoothstep(dist(car,listener),5,75))*(door ? .3 : 1)
+      stopSiren=music.contact('siren',volume,door?0:stereoPan(car))
       nextSiren=time+1.85
     }
   }
-  const context = { dt,time,p,jump:bodyJump,ride:bodyRide,stars }
+  const context = { dt,time,p:holding?null:p,jump:bodyJump,ride:bodyRide,stars }
   const haze=weatherAt(p).haze
   const visibility=haze>.2 ? 40-(haze-.2)*28 : Infinity
-  if (safe || inside || job || host.machine || boarding) fights.finish()
-  if (safe || (!fights.gang.length && !factions.current()?.alarm && (disguised || boostedNow('Scout')))) fights.clearShots()
-  else fights.advance(dt,context,{p:controlled,jump,ride})
-  if (!safe) fights.tickGang({dt,time,p:controlled,jump,ride})
-  if (offline || safe || fights.fighters.get(patrols[1])?.attack) warning.visible = false
+  if (safe || (!door && (job || host.machine || boarding))) fights.finish()
+  if (safe || (!fights.gang.length && !factions.current()?.alarm && !jade?.enemies().length && (disguised || boostedNow('Scout')))) fights.clearShots()
+  else fights.advance(dt,context,{p:door?null:controlled,jump,ride})
+  if (!safe) fights.tickGang({dt,time,p:door||controlled,jump,ride,holding:!!door})
+  if (offline || safe || holding || fights.fighters.get(patrols[1])?.attack) warning.visible = false
   else threat(patrols[1], target)
   if (disguised && time >= badgeUntil) {
     disguised = false
@@ -5863,6 +5974,7 @@ function police(dt, controlled) {
     if (!(c.jammed > time) && lineOpen(c, p, .15)) closest = Math.min(closest, dist(c, p))
   }
   patrols.forEach((cop, i) => {
+    if(cop.linkRecovery)return
     if (cop === host || cop.fall || cop.dazed > time) return fights.cancel(cop)
     if(cop.motion){
       if(animateDoor(cop,cop.motion,dt*.7)){
@@ -5889,6 +6001,11 @@ function police(dt, controlled) {
     }
     if(!cop.active){
       disembark(cop,response.active.find(c=>c.slot===i),target,dt)
+      return
+    }
+    if(holding){
+      fights.cancel(cop)
+      guardExit(cop,target,dt,4+i*1.6)
       return
     }
     if (!fooled && lineOpen(cop,p,.15)) closest=Math.min(closest,dist(cop,p))
@@ -5921,13 +6038,13 @@ function police(dt, controlled) {
       if (clear(x, z)) dest = { x, z }
     }
     const next = chasePoint(cop, dest, time)
+    const {x,z}=cop
     let dx = next.x - cop.x,
       dz = next.z - cop.z
     let speed = 4.85 + stars * 0.58,
-      f = (dt * speed) / Math.max(0.1, Math.hypot(dx, dz))
+      f = Math.min(1,(dt * speed) / Math.max(0.1, Math.hypot(dx, dz)))
     move(cop, dx * f, dz * f)
-    stride(cop, speed, dt)
-    cop.g.rotation.y = Math.atan2(-dx, -dz)
+    walkStride(cop,x,z,dt)
   })
   // Allow time to reach the reported location. Getting away from that
   // location still cools the alert quickly, even before a cruiser arrives.
@@ -5939,7 +6056,7 @@ function police(dt, controlled) {
   }
   if(closest>visibility)closest=Infinity
   const responding=incident && dist(p,incident)<38 && incident.age<28
-  if (!disguised)
+  if (!disguised && !holding)
     heat = Math.max(
       0,
       heat -
@@ -5959,6 +6076,20 @@ function police(dt, controlled) {
     )
   if (time-recoilAt<.32 && !ride && !boarding && !host.fall && !host.machine)
     flinch(host,(time-recoilAt)/.32,recoilSide)
+}
+
+function guardExit(actor,door,dt,radius) {
+  if(dist(actor,door)<=radius && lineOpen(actor,door,.2)){
+    stride(actor,0,dt)
+    actor.g.rotation.y=Math.atan2(actor.x-door.x,actor.z-door.z)
+    return
+  }
+  const next=chasePoint(actor,door,time)
+  const d=dist(actor,next)
+  const step=Math.min(d,dt*3.4)
+  const {x,z}=actor
+  if(d>.05)move(actor,(next.x-x)*step/d,(next.z-z)*step/d)
+  walkStride(actor,x,z,dt)
 }
 
 // Capture the first lethal hit. Resolve it only after this frame's shielding
@@ -6030,7 +6161,7 @@ function explode(car,cause){
 }
 function blastRobots(source,floor,radius){
   for(const o of bots){
-    if(!o.g || o.machine || o.fall || o.inDoor || Math.abs(level(o)-floor)>2)continue
+    if(!o.g || o.machine || o.fall || o.defeated || o.inDoor || Math.abs(level(o)-floor)>2)continue
     const d=dist(o,source)
     if(d>=radius || !lineOpen(source,o,.1))continue
     if(o===host){
@@ -6046,7 +6177,7 @@ function blastRobots(source,floor,radius){
   }
 }
 function waterContact(c,dt){
-  if(!c||c.boat||cupSession)return
+  if(!c||c.boat||c.pontoons||cupSession)return
   if(level(c)>.15||c.flying||c.dropping||(!submerged(c.x,c.z)&&!sea(c.x,c.z))){
     c.immersion=0
     if(!level(c)&&!c.flying&&!c.dropping&&clear(c.x,c.z,2.7))c.bankPoint={x:c.x,z:c.z}
@@ -6106,7 +6237,7 @@ function damageHull(amount, cause, victim=host, source=null) {
   }
   health -= amount
 }
-function breakLink() {
+function breakLink(voluntary=false,react=true) {
   if(mergedBody() && shellHealth<=0)return showShutdown()
   const lost=host
   const falling=harness.unload(lost)
@@ -6121,12 +6252,22 @@ function breakLink() {
   }
   releaseCab()
   if(lost.roof)vertical.releaseLift(lost,hero)
-  vertical.reset(lost)
-  if(!lost.machine)lost.dazed=lost.linkOffline=time+8
+  if(!voluntary)vertical.reset(lost)
+  if(!voluntary&&!lost.machine)lost.dazed=lost.linkOffline=Math.max(lost.linkOffline||0,time+8)
   lost.g.position.y=level(lost)
   fx.burst(lost,level(lost)+1,0xff8448)
   host=hero
-  if(jade&&!falling&&clear(lost.x,lost.z,.32))placeCore(lost.x,lost.z)
+  if(jade&&!falling&&((voluntary&&level(lost)>0)||clear(lost.x,lost.z,.32))){
+    placeCore(lost.x,lost.z)
+    if(voluntary){
+      hero.upper=lost.upper
+      hero.altitude=lost.altitude||0
+      hero.deck=lost.deck
+      hero.bridgeHeight=lost.bridgeHeight||0
+      hero.g.position.y=level(hero)
+    }
+  }
+  if(voluntary)leaveBorrowedBody(lost,react)
   disguised=airStep=false
   boosted=takeoff=pendingAction=null
   jump=lift=bufferedJump=0
@@ -6147,7 +6288,9 @@ function showShutdown(onlineLoss=false) {
   const target=vehicle?ride:merged?host:hero
   const hit=onlineLoss?null:lethalHit
   const steady=data.steady||!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  if(vehicle&&!onlineLoss)explode(ride)
+  const fatalCrash=hit?.cause==='Vehicle collision'||hit?.cause==='High-speed crash'
+  const wrecked=vehicle&&(ride.exploded||(!onlineLoss&&fatalCrash&&(ride.damage>=.88||hit.amount>=30)))
+  if(wrecked)explode(ride)
   else {
     fx.burst(target,level(target)+1,0xff6030)
     fx.spray(target,level(target)+1,0xffbc56,32)
@@ -6169,7 +6312,8 @@ function showShutdown(onlineLoss=false) {
   const zero=merged?'0 HP':'0%'
   const detail=hit?Math.ceil(hit.before)+' → '+zero+'  •  '+tr(hit.cause):cause
   $('impact-cause').textContent=detail
-  $('impact-label').textContent=tr(vehicle?'Vehicle lost':merged?'Possessed chassis destroyed':host!==hero?'Body lost':jade?.exposed()?'Core lost':'Hull destroyed')
+  $('impact-label').textContent=tr(wrecked?'Vehicle lost':vehicle?'Driver lost':merged?'Possessed chassis destroyed':
+    host!==hero?'Body lost':jade?.exposed()?'Core lost':'Hull destroyed')
   const history=hit?recentDamage.filter(h=>time-h.at<8 && !!h.merged===merged):[]
   $('loss-history').textContent=history.map(h=>h===hit?
     Math.ceil(h.before)+' → '+zero+(tr(h.cause)===cause?'':' • '+tr(h.cause)):
@@ -6206,11 +6350,13 @@ function respawn() {
   host.g.rotation.z=0
   slide=null
   shutdown = lastHit = null
+  floodedChassis = null
   bodySafeUntil=0
   fatalHit = ''
   $('shutdown').hidden = true
   keys.clear()
   clearBolts()
+  for(const actor of releasedBodies.keys())endBodyReaction(actor,true)
   response.reset()
   incident=null
   for(const cop of patrols){
@@ -6515,8 +6661,9 @@ function driverImpact(car, impulse, otherCar, contact) {
       music.contact('blast',.58)
     }
     if(impulse>14500)flash('#ffad45')
-    damageHull(Math.min(28, impulse / 1100) * (car.reinforced ? 0.55 : 1),
-      otherCar ? 'Vehicle collision' : 'High-speed crash')
+    const deltaV=impulse/car.rigid.getMass()
+    const injury=Math.min(18,Math.max(0,deltaV-6.2)*.92)*(car.reinforced ? .55 : 1)
+    if(injury>=1)damageHull(injury,otherCar ? 'Vehicle collision' : 'High-speed crash')
     if (otherCar && impulse > 11000 && witnessed(car)) crime(8)
   }
 }
@@ -6530,12 +6677,35 @@ initPhysics(driverImpact, (o,speed)=>{
   }
 }, den)
 const yard = workYard({
-  suppress:c=>emergencies.help(c,10,true,true),
+  suppress:(c,range=10,accept)=>emergencies.help(c,range,true,true,accept),
   data, life, fx, earn, tip, tone, motion, nearest,
+  sound:(kind,o)=>music.contact(kind,nearVolume(o,24),stereoPan(o)),
   mark(site, previous) {
     if (site || pin === previous) pin = site
   },
 })
+const specialistPosts=[
+  ['Signal tech',6,9,0x63d9fa],
+  ['Salvage tech',81,canalCenter(81)-20,0xffbf55],
+]
+for(const [role,x,z,color] of specialistPosts){
+  const spot=[[3,0],[-3,0],[0,3],[0,-3],[6,0],[-6,0]]
+    .map(([dx,dz])=>({x:x+dx,z:z+dz}))
+    .find(p=>clear(p.x,p.z,.8))
+  if(!spot)continue
+  const bot=robot(spot.x,spot.z,role,false,false,1)
+  bot.g.children[0].add(voxels(.085,f=>{
+    f(-5,5,4,10,9,4,0x253448)
+    f(-4,7,8,8,3,1,color)
+    if(role==='Signal tech'){
+      f(-4,13,5,1,7,1,color)
+      f(3,13,5,1,5,1,color)
+    }else{
+      f(-5,4,1,2,7,7,color)
+      f(3,4,1,2,7,7,color)
+    }
+  }))
+}
 const response = enforcement({
   fx, tone, kick: motion.kick,
   sound(kind,o){music.contact(kind,nearVolume(o,38),stereoPan(o))},
@@ -6666,7 +6836,14 @@ function separateWalkers(dt,p){
       x+=hit.nx*shift
       z+=hit.nz*shift
     }
-    if(x!==o.x || z!==o.z)moveStep(o,x-o.x,z-o.z,mobile ? .4 : .48)
+    if(x!==o.x || z!==o.z){
+      // Avoid pushing a walker out of one hull and back into another each frame.
+      if(mobile && hit){
+        const next=footContact(streetWorld,standing,o,x,z,level(o),.42,true)
+        if(next && (next.object!==hit.object || next.depth>=hit.depth))continue
+      }
+      moveStep(o,x-o.x,z-o.z,mobile ? .4 : .48)
+    }
   }
 }
 function reactToTraffic(dt, p) {
@@ -6686,9 +6863,11 @@ function reactToTraffic(dt, p) {
       (inside && o!==hero) || (!o.fall && o!==hero && dist(o, p) > 25)
     ) continue
     if (o.fall > 0) {
+      if(releasedBodies.get(o)?.phase==='down')continue
       advanceFall(o,dt,move,props,fallContact)
       continue
     }
+    if(o.defeated)continue
     if(!o.passenger && !o.aid && !o.upper && incoming.some(prop=>cargoStrike(o,prop,level(o)+(o===host?jump:0)))){
       fights.cancel(o)
       fallContact(o,Math.hypot(o.hitX,o.hitZ),true)
@@ -6746,6 +6925,7 @@ function reactToTraffic(dt, p) {
 }
 let bufferedJump = 0, landingAge = 1, landingForce = 0
 function leap() {
+  if(flooding(host))return
   const heave=host.upper?.motion ? host.upper.velocity || 0 : 0
   if (jump > 0) {
     airStep = true
@@ -6792,8 +6972,8 @@ const prismMat = new T.MeshBasicMaterial({ color: 0xff4fac })
 const swings=swingEffects(scene)
 const coil=coilEffects(scene)
 function knock(o, x, z) {
-  if(jade&&o===hero&&host!==hero)return
-  jade?.down(o)
+  if(o.defeated || jade&&o===hero&&host!==hero)return
+  const destroyed=jade?.down(o)
   if(o===hero && host!==hero && time>=bodySafeUntil){
     damageHull(Math.min(30,8+Math.hypot(x,z)*2),'Impact',hero)
     bodySafeUntil=time+.7
@@ -6812,6 +6992,11 @@ function knock(o, x, z) {
   fx.spray(o,level(o)+1.3,0xffb354,10,x,z)
   music.contact('hit')
   startFall(o,x*1.65,z*1.65)
+  if(destroyed){
+    fx.burst(o,level(o)+1.2,0xff843c)
+    fx.spray(o,level(o)+1.35,0xd4f5ff,16,x,z)
+    music.contact('short',nearVolume(o,24),stereoPan(o))
+  }
   o.dazed = time + 2.6
   scatter(o, o, 0xff8822)
   if (o !== host && !o.gang&&!o.jade) crime(o.role === 'Officer' ? 30 : 15)
@@ -6847,7 +7032,7 @@ function clickedTarget(ray) {
   if (ride && job?.chase && job.progress) pick(pursuitTarget())
   for (const m of response.mechs) if (m.active) pick(m.g,2.25)
   for (const o of bots) {
-    if (o === host || o===hero || o.inDoor || o.fall ||
+    if (o === host || o===hero || o.inDoor || o.fall || o.defeated || !storyPresent(o) ||
         (o.gang && !o.resolve) || (o.cop && !o.active)) continue
     pick(o.g, o.machine ? .25 : 1.25)
   }
@@ -6969,6 +7154,7 @@ function alarm(at, radius) {
       o === job?.rider ||
       o.inDoor ||
       o.fall ||
+      o.defeated ||
       o.aid ||
       dist(at, o) > radius ||
       Math.abs(level(o) - level(at)) > 3
@@ -7009,6 +7195,100 @@ function flee(o, dt) {
     o.g.children[2].rotation.z = -2.3
     o.g.children[4].rotation.z = 2.3
   } else o.g.children[2].rotation.z = -1.24
+}
+function leaveBorrowedBody(actor,react=true){
+  if(actor===hero || !actor.g || actor.machine || actor.inDoor || actor.fall)return
+  const duration=2.15+(actor.serial%5||0)*.1
+  actor.route=null
+  actor.pause=actor.talk=actor.fear=0
+  actor.giveWay=null
+  actor.linkOffline=Math.max(actor.linkOffline||0,time+duration+1)
+  fights.cancel(actor)
+  startFall(actor,0,0,duration)
+  actor.toss.grounded=true
+  actor.toss.vy=0
+  actor.linkRecovery=true
+  const consent=survey.medic(actor)||(actor===courier&&data.chapter>=1&&data.chapter<=2)
+  const rival=!actor.practice&&!!(actor.gang||actor.recruited)
+  releasedBodies.set(actor,{phase:'down',react:react&&!consent,rival,ready:time+duration+.55})
+  if(actor.recruited)actor.gang=false
+}
+function endBodyReaction(actor,restorePose=false){
+  const state=releasedBodies.get(actor)
+  if(!state)return
+  if(restorePose && state.phase==='down' && actor.g && actor.toss)resetFall(actor)
+  if(state.phase==='attack'){
+    if(fights.gang.includes(actor))fights.cancel(actor)
+    else fights.release(actor)
+  }
+  actor.linkRecovery=false
+  releasedBodies.delete(actor)
+}
+function updateReleasedBodies(dt,p){
+  for(const [actor,state] of releasedBodies){
+    if(!actor.g || actor===host || !storyPresent(actor) || actor.inDoor || actor.defeated || time>=state.until){
+      endBodyReaction(actor,!actor.defeated)
+      continue
+    }
+    if(state.phase==='down'){
+      advanceFall(actor,dt,move,props,fallContact)
+      if(actor.fall)continue
+      if(!state.react){endBodyReaction(actor);continue}
+      state.phase='orient'
+      if(!inside && dist(actor,p)<17)life.say(actor,'What just happened?',1.15,true)
+    }
+    if(actor.fall || actor.dazed>time)continue
+    const gap=dist(actor,p)
+    const canSee=!inside && gap<16 && Math.abs(level(actor)-level(p))<1.6 && lineOpen(actor,p,.18)
+    if(state.phase==='orient'){
+      if(time<state.ready)continue
+      if(!canSee){
+        if(!inside && gap<18 && !actor.jade){
+          state.phase='flee'
+          state.until=time+2.6
+          actor.fleeX=actor.x+Math.sin(actor.g.rotation.y)
+          actor.fleeZ=actor.z+Math.cos(actor.g.rotation.y)
+        }else endBodyReaction(actor)
+        continue
+      }
+      const officer=actor.role==='Officer'
+      const report=!actor.jade&&!outageAt(actor)&&(officer||policeWithinEarshot(actor))
+      if(report)crime(officer?18:12)
+      if(!actor.jade && !actor.upper && (officer || state.rival)){
+        state.phase='attack'
+        state.until=time+7
+      }else{
+        state.phase='flee'
+        state.until=time+3.4
+        actor.fleeX=p.x
+        actor.fleeZ=p.z
+      }
+      life.say(actor,report?'Police! Somebody took control of me!':state.phase==='attack'?'You! Get back here!':'Stay away from me!',2.6,true)
+      music.cry(actor.serial??0,gap,0)
+    }
+    if(inside || gap>25){
+      endBodyReaction(actor)
+      continue
+    }
+    if(state.phase==='attack'){
+      if(fights.engage(actor,p,{dt,time,p,jump,ride},state.rival))continue
+      const {x,z}=actor
+      const to=chasePoint(actor,p,time)
+      const factor=Math.min(1,dt*4.4/Math.max(.01,dist(actor,to)))
+      move(actor,(to.x-x)*factor,(to.z-z)*factor)
+      walkStride(actor,x,z,dt)
+    }else if(state.phase==='flee'&&!actor.upper){
+      flee(actor,dt)
+    }
+  }
+}
+function policeWithinEarshot(actor){
+  const nearby=o=>dist(o,actor)<19 && Math.abs(level(o)-level(actor))<1.6 && lineOpen(actor,o,.16)
+  return bots.some(o=>o!==actor && o!==host && o.g && storyPresent(o) &&
+    o.role==='Officer' && (!o.cop||o.active) && !o.fall && !o.defeated && !o.inDoor &&
+    !(o.dazed>time) && !o.linkRecovery && nearby(o)) ||
+    cars.some(c=>c.type==='Patrol' && c.step && !c.burning && !c.taken && !c.unloading &&
+      c.damage<.8 && nearby(c))
 }
 function cast(item) {
   if (item.id === 'blackout') {
@@ -7214,7 +7494,7 @@ function attack(melee, pointer = false, cursor = aim) {
   const scoped=!!item&&scopeActive()&&!melee
   const range=scoped?opticRange(item):item?.range
   if(!pointer&&melee&&canAimOnFoot())trackPointer()
-  const point=!pointer&&(host.turret||melee)?null:cursor??(scoped?scopeCenter:null)
+  const point=!pointer&&host.turret?null:cursor??(scoped?scopeCenter:null)
   const {x,y,z,distance}=aimDirection(pointer,point,melee||item?.shot?shotY:undefined,melee)
   const yaw=Math.atan2(-x,-z)
   if(host.turret)host.g.rotation.y=yaw
@@ -7245,7 +7525,7 @@ function attack(melee, pointer = false, cursor = aim) {
     }
     music.contact('swing')
     for (let o of bots) {
-      if (o === host || !storyPresent(o) || o.inDoor || o.fall || (o.gang && !o.resolve) || (o.cop && !o.active) ) continue
+      if (o === host || !storyPresent(o) || o.inDoor || o.fall || o.defeated || (o.gang && !o.resolve) || (o.cop && !o.active) ) continue
       if (inSwing(o)) {
         motion.kick(.42,z*sn-x*cs,x*sn+z*cs)
         const force=(chain===3?9:item?.force??3)*(1+data.block.strength*.08)*(jade&&data.jade.mod==='torq'?1.5:1)
@@ -7494,7 +7774,8 @@ function combat(dt) {
             break
           }
           hitCover(other,b,b.item?.id==="sniper"?1.65:1)
-          other.damage=Math.min(1,other.damage+.22)
+          const wear=rocket ? .27 : b.item?.id==='sniper' ? .17 : b.item?.id==='laser' ? .13 : .105
+          other.damage=Math.min(1,other.damage+wear*(other.reinforced ? .68 : 1))
           other.g.children[0].scale.z=1-.12*other.damage
           if(other.damage>=1&&!other.responding&&!other.tool)explode(other,'Power cell ruptured by weapons fire')
           if(b.mod==='Arc'){
@@ -7510,7 +7791,7 @@ function combat(dt) {
         }
       }
       for (let o of bots) {
-        if (o === host || !storyPresent(o) || (b.turret && o===hero) || o.inDoor || o.fall || (o.gang && !o.resolve) || (o.cop && !o.active) || Math.abs(b.y - level(o) - 1.2) > 1.45) continue
+        if (o === host || !storyPresent(o) || (b.turret && o===hero) || o.inDoor || o.fall || o.defeated || (o.gang && !o.resolve) || (o.cop && !o.active) || Math.abs(b.y - level(o) - 1.2) > 1.45) continue
         const proximity=dist(o,b)
         if(proximity<2.1 && proximity>=.83 && o.g && !o.machine && !o.cop && !o.gang &&
            !o.aid && !o.hero && o!==job?.rider && !(o.flinchUntil>time) && lineOpen(o,b,.08)){
@@ -7720,6 +8001,12 @@ function update(dt, playerDt = dt) {
     ride.liftSpan=undefined
   }
   waterContact(ride,dt)
+  if(ride?.pontoons && !level(ride) && Math.abs(ride.speed)>2 &&
+    waterDepth(ride.x,ride.z)>0 && time>=(ride.wakeAt??0)){
+    ride.wakeAt=time+.13
+    const rear=ride.rigid.getWorldPoint({x:0,y:2.1})
+    fx.spray({x:rear.x,z:rear.y},.08,0xa5deed,5,Math.sin(ride.angle),Math.cos(ride.angle))
+  }
   if (!cupSession) yard.update(dt, ride, job?.course || street.active(),
     boarding ? 0 : held('BracketRight') - held('BracketLeft'))
   if(ride && job?.course && job.index && !(job.goUntil>time) && raceContact(job,ride,dt)>1.5){
@@ -7744,7 +8031,10 @@ function update(dt, playerDt = dt) {
     return
   }
   if (inside) {
-    liftInside(room.userData.plan, host, dt)
+    const plan=room.userData.plan
+    const moving=!!plan.trip
+    liftInside(plan, host, dt)
+    if(moving&&!plan.trip)music.contact('lift-stop',.75)
     if(inside.id===6)blockLife.visitor(room,time)
   }
   const lostSupport=vertical.tick(dt, railTrip || inside || ride || jump || host.machine ? null : host, vehiclesAndCargo, host.roof,bots,host,(o)=>{
@@ -7791,7 +8081,7 @@ function update(dt, playerDt = dt) {
     }
   } else if (!railTrip && !host.machine && !ride && !boarding) {
     const swimming=inWater(host)
-    let speed = swimming ? T.MathUtils.lerp(3.9,2.9,waterDepth(host.x,host.z)) : jade?.exposed()?8.8:jade?.heavy()?3.4:
+    let speed = swimming ? canSwim(host) ? T.MathUtils.lerp(3.9,2.9,waterDepth(host.x,host.z)) : 1.65 : jade?.exposed()?8.8:jade?.heavy()?3.4:
         (time < dashUntil ? 21 : held('ShiftLeft', 'ShiftRight') ? (heat || fights.gang.length ? 6.35 : 8) : 4.65) *
         (boostedNow('Courier') ? 2 : host.role === 'Courier' ? 1.4 : 1),
       f = (speed * playerDt) / Math.max(1, Math.hypot(u, v))
@@ -7830,6 +8120,7 @@ function update(dt, playerDt = dt) {
         fx.spray(host, level(host), wet ? 0x81dfff : 0xfdbd72, wet ? 4 : 2, -x, -z)
     }
   }
+  chassisWaterContact(dt)
   machines.animate(dt, time, p, host)
   post.tick(time, host)
   repairs.tick(time, host)
@@ -7846,8 +8137,9 @@ function update(dt, playerDt = dt) {
   motorists.tick(dt, time, p, host, inside)
   clinics.tick(dt, time, host, ride, jump, job?.onboard ? job.rider : null, inside)
   encounters.tick(dt, time, p, !emergencies.fires.size && freeRoaming() && !street.status())
+  updateReleasedBodies(dt,p)
   for (let o of bots) {
-    if (!o.g || o.machine || o.inDoor) continue
+    if (!o.g || o.machine || o.inDoor || o.linkRecovery || o.defeated) continue
     // Clear the lifting span during the warning, then wait behind the gates.
     if (drawbridge.closing && o.step && !o.cop && o !== host && o !== job?.rider &&
         !o.aid && !o.fall && !o.altitude && onFreight(o.x,o.z,2.4)) {
@@ -7890,6 +8182,7 @@ function update(dt, playerDt = dt) {
     }
     if (o !== host && !o.fall && o.step && o.deck === undefined) {
       if (life.walk(o, dt, p)) continue
+      const {x,z}=o
       let nx = o.x,
         nz = o.z
       const direction = o.walkAngle ?? (o.axis === 'x' ? Math.PI / 2 : 0)
@@ -7904,12 +8197,12 @@ function update(dt, playerDt = dt) {
       if (clear(nx, nz, 0.32)&&(!o.ambient||roadEdge(nx,nz)>.25)) {
         o.x = nx
         o.z = nz
-      } else o.step *= -1
-      o.g.position.set(o.x, 0, o.z)
-      if (dist(o, p) < 37) {
-        stride(o, Math.abs(o.step) * 2, dt)
-        o.g.rotation.y = direction + (o.step > 0 ? Math.PI : 0)
+      } else if(!(o.patrolTurnAt>time)){
+        o.step*=-1
+        o.patrolTurnAt=time+.38
       }
+      o.g.position.set(o.x, 0, o.z)
+      if (dist(o, p) < 37) walkStride(o,x,z,dt)
     }
   }
   if (railTrip) return
@@ -7982,7 +8275,7 @@ function update(dt, playerDt = dt) {
     } else if (!life.casualties.has(call) && !life.faults.has(call)) pin = null
   }
   fieldJobs.tick(dt)
-  factions.tick(dt,factionState())
+  factions.tick(dt,{...factionState(),door:inside?streetExit(inside):null})
   derbyTick(dt)
   if (pin && pin!==derbyArena && pin!==encounters.current() && !pin.factionRoute && !pin.field && !pin.mystery && !pin.local && !pin.shiftCase && !landmarks.includes(pin) && dist(origin(), pin) < (busStops.includes(pin) ? busBoardingRange : sites.includes(pin) ? 2.85 : 4)) {
     pin = null
@@ -8014,7 +8307,7 @@ const fieldJobs=createFieldJobs(data,{
     held:keys.has('KeyE'),busy:job||cupSession||street.active()||sprint||match||!pin?.field}),
   link:bot=>takeControls(bot,true),dark:outageAt,
   say:(line,who)=>radio.play(null,[who||(jade?'TWEAK':'PIP'),line]),
-  campaign:()=>!!jade,brief:showMissionBrief,
+  campaign:()=>!!jade,brief:showMissionBrief,visible:(o,y,r)=>gameplayView.contains(o.x,y,o.z,r),
   impact:()=>{motion.kick(.38);music.contact('crash',.55)},
   pin:p=>{pin=p},unpin:p=>{if(pin===p)pin=null},
 })
@@ -8035,15 +8328,20 @@ const factions=createFactions(data,[landmarks[12],landmarks[11],landmarks[25]],{
   recharge:()=>{energy=100;music.contact('pay');tip('Crew socket • Link fully charged')},
   reward:(cash,cred)=>{blockLife.gain(cred);earn(cash)},
   disable:(guard,p)=>{guard.resolve=1;knock(guard,guard.x-p.x,guard.z-p.z)},
-  engage(o,p,dt,i){
+  engage(o,p,dt,i,holding){
+    if(holding){
+      fights.cancel(o)
+      guardExit(o,p,dt,4+i*1.6)
+      return
+    }
     if(fights.engage(o,p,{time,dt,p,jump,ride},i===0))return
     const next=chasePoint(o,p,time)
     const d=dist(o,next)
+    const {x,z}=o
     if(d>.7){
       move(o,(next.x-o.x)*dt*3.4/d,(next.z-o.z)*dt*3.4/d)
-      stride(o,3.4,dt)
-      o.g.rotation.y=Math.atan2(o.x-next.x,o.z-next.z)
     }
+    walkStride(o,x,z,dt)
   },
   release:o=>fights.release(o),
   cease:o=>fights.release(o),
@@ -8059,11 +8357,40 @@ const derbyArena=(()=>{
       const starts=Array.from({length:8},(_,j)=>{
         const a=j*Math.PI/4
         return {x:center.x+Math.cos(a)*10,z:center.z+Math.sin(a)*10}
-      }).filter(p=>clear(p.x,p.z,2.7)&&lineOpen(center,p,1.7)&&!cars.some(c=>dist(c,p)<4))
+      }).filter(p=>clear(p.x,p.z,2.7)&&lineOpen(center,p,1.7)&&!cars.some(c=>dist(c,p)<4)&&!props.some(o=>dist(o,p)<3))
       if(starts.length>=4)return {...center,name:'Foundry derby',starts:starts.slice(0,3)}
     }
   }
 })()
+let derbyNeedsReset=false
+const derbyEntrants=(derbyArena?.starts||[]).map((point,i)=>{
+  const angle=Math.atan2(point.x-derbyArena.x,point.z-derbyArena.z)
+  const rival=vehicle(point.x,point.z,'Apex',angle)
+  attachBody(rival)
+  Object.assign(rival,{derbyEntry:true,taken:true,tuned:true,top:15,name:'Derby rival '+(i+1),derbyBay:{...point,angle}})
+  vehiclesAndCargo.push(rival)
+  return rival
+})
+function resetDerbyLineup(){
+  const p=player()
+  const visible=(o,y)=>gameplayView.contains(o.x,y+1,o.z,5)
+  if(dist(p,derbyArena)<70 || derbyEntrants.some(c=>dist(p,c)<55 || visible(c,level(c)) || visible(c.derbyBay,0) ||
+      c.towed || c.burning || cars.some(other=>!other.derbyEntry&&dist(other,c.derbyBay)<4)))return
+  for(const c of derbyEntrants){
+    const bay=c.derbyBay
+    c.rigid.setTransform({x:bay.x,y:bay.z},-bay.angle)
+    c.rigid.setLinearVelocity({x:0,y:0})
+    c.rigid.setAngularVelocity(0)
+    c.angle=c.g.rotation.y=bay.angle
+    c.speed=c.damage=c.shake=c.immersion=c.disabled=0
+    c.deck=undefined
+    c.supportY=0
+    c.exploded=false
+    c.g.children[0].scale.z=1
+    place(c,bay.x,bay.z)
+  }
+  derbyNeedsReset=false
+}
 const gateRing = new T.Mesh(
   new T.RingGeometry(3.55, 3.8, 24),
   new T.MeshBasicMaterial({ color: 0xffe449, side: T.DoubleSide }),
@@ -8255,7 +8582,8 @@ function draw(dt = 0, teach = true) {
   }
   if(inWater(host)&&!host.fall){
     const depth=waterDepth(host.x,host.z)
-    host.g.position.y=depth*((jade?.exposed()?-.25:-.66)+.07*Math.sin(time*4))
+    const sink=floodedChassis?.actor===host ? Math.min(1,floodedChassis.elapsed/floodGrace) : 0
+    host.g.position.y=canSwim(host) ? depth*(-.66+.07*Math.sin(time*4)) : (host.machine ? .29 : 0)-depth*.36-sink*1.1
   }
   for (const car of cars) if (car.bike) car.riderModel.visible = car === ride || (!!car.step && !car.visit)
   drawBusStops(p)
@@ -8851,8 +9179,14 @@ function combatHud() {
   link.hidden=!remote
   if(remote)mark(link,hero.x,level(hero)+3,hero.z,'VALE  '+Math.ceil(health)+'%  •  '+Math.round(dist(hero,player()))+' m')
   let i=0
-  if(jade)for(const o of jade.enemies())mark($('danger'+i++),o.x,3.35,o.z,o.name.toUpperCase())
+  if(jade)for(const o of jade.enemies()){
+    const state=fights.fighters.get(o)
+    const tactic=state?.attack?(state.attack.melee?'STRIKE':state.attack.plasma?'PLASMA':'FIRE'):
+      state?.shelter?'COVER':state?.flank?'FLANK':''
+    mark($('danger'+i++),o.x,level(o)+3.35,o.z,tr(o.name).toUpperCase()+(tactic?' • '+tr(tactic):''))
+  }
   for(const [o,state] of fights.fighters){
+    if(o.jade)continue
     const active=state.attack || fights.shots.some(b=>b.owner===o)
     if(!active || i>=5)continue
     mark($('danger'+i++),o.x,level(o)+3.6,o.z,(o.gang?'WIRE DOG':'POLICE')+(state.attack?.melee?' • STRIKE':' • FIRE'))
@@ -8860,7 +9194,7 @@ function combatHud() {
   if(i<6 && warden.warning.visible)mark($('danger'+i++),warden.g.position.x,warden.g.position.y+2,warden.g.position.z,'AIR SCAN')
   for(const m of response.mechs)if(i<6 && m.active && m.charge)mark($('danger'+i++),m.x,4,m.z,'SHOCKWAVE')
   if(data.block.socket==='Thermal'&&time<thermalUntil&&!inside){
-    const signatures=bots.filter(o=>o!==host&&o!==hero&&o.g&&!o.inDoor&&!o.fall&&(!o.cop||o.active)&&dist(o,host)<22)
+    const signatures=bots.filter(o=>o!==host&&o!==hero&&o.g&&!o.inDoor&&!o.fall&&!o.defeated&&storyPresent(o)&&(!o.cop||o.active)&&dist(o,host)<22)
       .sort((a,b)=>dist(a,host)-dist(b,host))
     for(const o of signatures.slice(0,Math.max(0,5-i)))
       mark($('danger'+i++),o.x,level(o)+2.4,o.z,'HEAT SIGNATURE • '+Math.ceil(dist(host,o))+' m')
@@ -9031,10 +9365,12 @@ function hud(race,localPrompt,dt=0) {
     ? 'Police saw the Neural-Siphon • Break line of sight'
     : ride?.immersion
     ? (ride.canFly ? 'Flooding • Reverse or lift off with V' : 'Flooding • Reverse to shore') + ' • ' + (2.6-ride.immersion).toFixed(1)+'s'
+    : floodedChassis?.actor===host
+    ? tr(floodWarning())+' • '+Math.max(0,floodGrace-floodedChassis.elapsed).toFixed(1)+'s'
     : hunter.locked() ? 'Bounty drone • Move out of the red circle!' : street.status() ||
     (response.mechs.some(m=>m.charge) && 'Mech stomp • Jump or leave the amber ring') ||
     (warden.warning.visible && 'Air patrol • Leave the pink ring') ||
-    (fights.gang.length && 'Wire Dogs • X to strike • Space to dodge') ||
+    (fights.gang.length && (inside?'Wire Dogs waiting outside':'Wire Dogs • X to strike • Space to dodge')) ||
     (warning.visible && '⚠  Jump or leave the red ring') ||
     policeStatus() ||
     (!inside && (emergencies.status(p) || life.status(p) || (!(onStory && data.chapter < 2) && clinics.status(p)))) || nearby ||
@@ -9059,7 +9395,7 @@ function hud(race,localPrompt,dt=0) {
       ? inside.name.toUpperCase() + '  /  ' + tr(room.userData.plan.trip ? 'Elevator' : host.altitude
         ? host.altitude < room.userData.plan.height ? 'Stairs' : 'Balcony'
         : (host.x-room.position.x)*room.userData.plan.side < -8 ? inside.brand?.kind || room.userData.plan.zone : 'Lobby')
-      : inWater(p) ? (waterDepth(p.x,p.z)<.55 ? 'Shallows' : 'Swimming')
+      : inWater(p) ? (flooding(p) ? 'Flooding' : waterDepth(p.x,p.z)<wadingLimit ? 'Shallows' : 'Swimming')
       : p.upper ? (p.upper.carrier ? p.upper.carrier.type||p.upper.carrier.role : p.upper.fixture ? 'Above street' : p.upper.motion ? 'Elevator' : p.upper.h ? 'Rooftop' : 'Skyway stairs') + ' +' + level(p).toFixed(1) + ' m'
       : p.deck !== undefined
         ? (crossings.get(p.deck)?.name ?? 'SKYWAY')+'  +' + level(p).toFixed(1) + ' M'
@@ -9382,7 +9718,7 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (e.repeat) {
-    if(panel.open && panel.cabinet)e.preventDefault()
+    if((panel.open && panel.cabinet)||(!boot && (e.code==='Escape'||(e.code==='Tab' && !e.shiftKey))))e.preventDefault()
     return
   }
   music.unlock()
@@ -9440,6 +9776,22 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (panel.open) {
+    if(!boot && !panel.oncancel && e.code==='Tab' && !e.shiftKey){
+      e.preventDefault()
+      keys.clear()
+      panel.close()
+      if(panel.systemMenu)crewDeck()
+      return
+    }
+    if(!boot && !panel.oncancel && e.code==='Escape' && !panel.gamePage &&
+      (!panel.tick || panel.systemMenu) && !['talk','reply'].includes(panel.className)){
+      e.preventDefault()
+      const systemMenu=panel.systemMenu
+      const parent=panel.menuParent
+      panel.close()
+      if(!systemMenu)return pauseMenu()
+      return parent?.()
+    }
     if(e.target?.id==='guide-search')return
     if(panel.className==='tuner'&&['KeyN','Comma','Period','F6'].includes(e.code)){
       e.preventDefault()
@@ -9547,7 +9899,9 @@ window.addEventListener('keydown', (e) => {
   if(cupSession && !['KeyN','Comma','Period','Space'].includes(e.code)){
     if(['Escape','KeyT','KeyM','Tab'].includes(e.code)){
       e.preventDefault()
-      racing()
+      if(!cupSession.fromTitle && e.code==='Escape')pauseMenu()
+      else if(!cupSession.fromTitle && e.code==='Tab')crewDeck()
+      else racing()
     }else keys.add(e.code)
     return
   }
@@ -9599,6 +9953,7 @@ window.addEventListener('keydown', (e) => {
       communicator()
       break
     case 'Tab':
+      if(e.shiftKey)break
       e.preventDefault()
       crewDeck()
       break
@@ -9712,8 +10067,10 @@ window.addEventListener('keydown', (e) => {
       if (!ride && !inside && !jump && (!host.air||host.carrying) && host !== hero) {
         disguised = false
         releaseCab()
-        const falling=harness.unload(host)
+        const previous=host
+        const falling=harness.unload(previous)
         host = hero
+        leaveBorrowedBody(previous)
         if(falling)resumeFall(falling)
         tip('Link released • Returned to Vale')
         flash('#cc33ff')
@@ -9729,6 +10086,9 @@ window.addEventListener('keydown', (e) => {
       action(true)
       break
     case 'Escape':
+      e.preventDefault()
+      pauseMenu()
+      break
     case 'KeyM':
       e.preventDefault()
       cityMap()
@@ -9753,29 +10113,141 @@ function stereoPan(o){
   return clamp(((o.x-p.x)*cs-(o.z-p.z)*sn)/11,-.86,.86)
 }
 const soundScene={}
+const heardRail=new WeakMap(), heardLifts=new WeakMap(), heardSteps=new WeakMap()
 let nextListen=0
-function mixStreet(){
+function spatialMotor(at,height,type,speed,range,volume,vx=0,vz=0){
   const p=player()
-  if(time>=nextListen){
-    nextListen=time+.1
-    let traffic=0,pass=null,rail=0,fire=0
+  const x=p.x-at.x,z=p.z-at.z,y=level(p)+jump-height
+  const meters=Math.hypot(x,y,z)
+  const strength=volume*(1-T.MathUtils.smoothstep(meters,3,range))
+  if(strength<.004)return null
+  return {type,speed,strength,side:stereoPan(at),
+    pitch:1+clamp((x*vx+z*vz)/Math.max(3,meters)*.006,-.17,.17)}
+}
+function louder(a,b){
+  return (b?.strength||0)>(a?.strength||0)?b:a
+}
+function sampleStreet(p){
+  let traffic=0,rail=null,lift=null,air=null,bot=null,fire=0
+  const road=[]
+  const inTrain=railTrip?.line.aboard ? railTrip.line : host.rail
+  const plan=inside && room.userData.plan
+  if(!inside && !bus.active()){
     for(const c of cars){
-      if(c===ride || Math.abs(c.x-p.x)>22 || Math.abs(c.z-p.z)>22 || Math.abs(level(c)-level(p))>4)continue
+      if(c===ride || Math.abs(c.x-p.x)>34 || Math.abs(c.z-p.z)>34 || !c.rigid?.isActive())continue
       const v=c.rigid.getLinearVelocity()
-      if(v.lengthSquared()<2)continue
-      traffic++
-      const strength=nearVolume(c,15)*clamp(v.length()/16,0,1)
-      if(strength>.18 && strength>(pass?.strength||0) && (p.x-c.x)*v.x+(p.z-c.z)*v.y>0)
-        pass={strength,side:stereoPan(c)}
+      const speed=v.length()
+      if(speed<.7 && !c.flying)continue
+      const airborne=c.flying || c.canFly&&c.altitude>1
+      const sound=spatialMotor(c,level(c),motorType(c),speed,airborne?46:32,
+        airborne ? .093 : .071+Math.min(speed,20)*.003,v.x,v.y)
+      if(!sound)continue
+      if(airborne)air=louder(air,sound)
+      else {
+        traffic++
+        road.push(sound)
+      }
+    }
+    for(const {stop,coach,group} of busDisplays){
+      if(!group.visible||!coach.visible)continue
+      const phase=busPhase(stop)
+      const moving=phase>busInterval-1.5||phase>busDwell
+      if(!moving)continue
+      const sound=spatialMotor({x:stop.x,z:stop.z+coach.position.z},0,'coach',4,28,.12,0,4)
+      if(sound)road.push(sound)
+    }
+    for(const flight of airService.flights){
+      const g=flight.g
+      if(!g.visible)continue
+      const at=g.position,xspeed=-Math.sin(g.rotation.y)*14,zspeed=-Math.cos(g.rotation.y)*14
+      air=louder(air,spatialMotor(at,at.y,'rotor',14,47,.125,xspeed,zspeed))
     }
     for(const line of railLines){
       const car=service(line,time)
-      if(!car.stopped)rail=Math.max(rail,nearVolume({x:car.x,z:line.z},34))
+      const velocity=car.stopped?0:car.speed??(service(line,time+.025).x-car.x)*40
+      const aboard=inTrain===line
+      const at={x:car.x+5,z:line.z}
+      const source=aboard?{type:'rail',speed:Math.abs(velocity),strength:.15,side:0,pitch:1}:
+        spatialMotor(at,line.height,'rail',Math.abs(velocity),57,car.stopped ? .055 : .23,velocity)
+      rail=louder(rail,source)
+      const remaining=line.driver?car.doors:car.leg.depart-(time+line.offset)%line.period
+      const doors=!car.stopped?'closed':remaining>.64?'open':'closing'
+      const previousDoors=heardRail.get(line)
+      const opening=doors==='open'&&previousDoors==='closed'
+      const closing=doors!=='open'&&previousDoors==='open'
+      if(opening||closing){
+        const door={x:car.x,z:line.z}
+        const level3d=Math.hypot(dist(door,p),level(p)-line.height)
+        const volume=aboard ? .8 : .78*(1-T.MathUtils.smoothstep(level3d,3,30))
+        music.contact(opening?'rail-open':'rail-close',volume,aboard?0:stereoPan(door))
+      }
+      heardRail.set(line,doors)
     }
-    for(const incident of emergencies.fires)
-      if(Math.abs(level(incident.target)-level(p))<7)
-        fire=Math.max(fire,nearVolume(incident,28)*Math.min(1,incident.strength))
-    Object.assign(soundScene,{traffic,pass,rail,fire})
+    for(const r of roofs){
+      const speed=r.cab.position.y===r.previousY?0:Math.abs(r.velocity||0)
+      const at={x:r.x,z:r.z}
+      const sound=spatialMotor(at,r.cab.position.y,'lift',speed,24,.13)
+      if(speed>.08)lift=louder(lift,sound)
+      const moving=speed>.08
+      const wasMoving=heardLifts.get(r)
+      if(wasMoving!==undefined && moving!==wasMoving && sound)
+        music.contact(moving?'lift-start':'lift-stop',sound.strength*5,sound.side)
+      heardLifts.set(r,moving)
+    }
+    if(['Raising','Lowering'].includes(drawbridge.phase)){
+      const at={x:freightX(102),z:102}
+      lift=louder(lift,spatialMotor(at,0,'lift',4,29,.135))
+    }
+  }else if(plan?.trip){
+    lift={type:'lift',speed:4,strength:.135}
+  }else if(plan?.train){
+    const train=plan.train.position
+    const speed=Math.max(0,Math.abs(time%14-7)-2)*3.68
+    if(speed>0)rail=spatialMotor({x:room.position.x+train.x,z:room.position.z-9.6},level(p),'rail',speed,24,.22)
+  }
+  if(!ride&&!inside&&!bus.active()&&['Roller','Kite','Weaver'].includes(host.role)){
+    const walking=held('KeyW','ArrowUp')!==held('KeyS','ArrowDown')||
+      held('KeyA','ArrowLeft')!==held('KeyD','ArrowRight')
+    const speed=host.role==='Weaver'&&walking ? 4 : Math.hypot(host.vx||0,host.vz||0,host.vy||0)
+    if(speed>.35 || host.role==='Kite')
+      bot={type:host.role==='Kite'?'rotor':'servo',speed,strength:.055+Math.min(speed,15)*.003}
+  }
+  if(!inside&&!bus.active()){
+    for(const o of props){
+      if(o===host || Math.abs(o.x-p.x)>13 || Math.abs(o.z-p.z)>13 || !o.rigid?.isAwake())continue
+      const v=o.rigid.getLinearVelocity(),speed=v.length()
+      if(speed<1.6 || (o.tumble?.lift||0)>.22)continue
+      bot=louder(bot,spatialMotor(o,level(o),'scrape',speed,13,Math.min(.13,speed*.013),v.x,v.y))
+    }
+  }
+  if(!inside&&!bus.active()){
+    let step=null,volume=0
+    for(const o of bots){
+      if(o===host || o===hero&&jade || !o.g?.visible || o.machine || o.fall || o.inDoor || o.passenger ||
+        (o.blend||0)<.14 || Math.abs(o.x-p.x)>12 || Math.abs(o.z-p.z)>12 || Math.abs(level(o)-level(p))>2)continue
+      const phase=Math.floor(o.phase/Math.PI)
+      const before=heardSteps.get(o)
+      heardSteps.set(o,phase)
+      if(before===undefined||before===phase)continue
+      const power=nearVolume(o,12)*.29
+      if(power>volume){step=o;volume=power}
+    }
+    if(step)music.contact(level(step)>.1?'metal':'npc-step',volume,stereoPan(step))
+  }
+  for(const incident of emergencies.fires)
+    if(Math.abs(level(incident.target)-level(p))<7)
+      fire=Math.max(fire,nearVolume(incident,28)*Math.min(1,incident.strength))
+  road.sort((a,b)=>b.strength-a.strength)
+  Object.assign(soundScene,{traffic,fire,motors:[road[0],road[1],rail,lift,air,bot]})
+}
+function mixStreet(){
+  const p=player()
+  const preview=panel.open && ['settings','tuner'].includes(panel.className)
+  soundScene.puzzle=radioQuest.performing()
+  const paused=((panel.open || boot) && !preview) || !!film || soundScene.puzzle
+  if(!paused && music.listening() && time>=nextListen){
+    nextListen=time+.1
+    sampleStreet(p)
   }
   const conditions=weatherAt(p)
   soundScene.rain=inside?0:conditions.rain
@@ -9786,14 +10258,12 @@ function mixStreet(){
   soundScene.inside=!!inside
   soundScene.cinematic=!!film
   soundScene.dialogue=!$('comms').hidden
-  soundScene.puzzle=radioQuest.performing()
-  const preview=panel.open && ['settings','tuner'].includes(panel.className)
   soundScene.title=boot&&!preview
-  const paused=((panel.open || boot) && !preview) || !!film || soundScene.puzzle
   if(paused){music.silenceVoice('radio');music.silenceVoice('ambient')}
   if(sirenCar && (panel.open || boot || film || soundScene.puzzle || photo || railTrip || bus.active()))
     silencePolice()
-  music.tick(ride,hunter.active()?30:heat,paused,soundScene)
+  const cabin=bus.active()?{type:'Night coach',speed:bus.speed()}:ride
+  music.tick(cabin,hunter.active()?30:heat,paused,soundScene)
   onAir()
 }
 let previous = performance.now()
@@ -9803,7 +10273,7 @@ function frame(now) {
   previous = now
   pixels.frameTime(elapsed,!boot&&!panel.open&&!inside&&!film&&!scan&&!photo&&!shutdown&&!doorScene&&!match&&!caves.active&&!bus.active())
   if(doorScene){doorwayFrame(dt);requestAnimationFrame(frame);return}
-  if(photo){photoFrame(dt);requestAnimationFrame(frame);return}
+  if(photo){music.tick(null,0,true);photoFrame(dt);requestAnimationFrame(frame);return}
   multiplayer.tick(dt,inside||player(),level(player())+jump,!(inside||boot||shutdown||film||panel.open||match||cupSession||caves.active||railTrip||bus.active()||scan),ride,()=>{
     if(host!==hero&&!mergedBody())return breakLink()
     fatalHit='Rival knockout'

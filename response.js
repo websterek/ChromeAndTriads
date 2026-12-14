@@ -353,7 +353,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
       return
     }
   }
-  function tick(dt, now, stars, p, target, jump, calls=[], viewer=p) {
+  function tick(dt, now, stars, p, target, jump, calls=[], viewer=p, holding=false) {
     mobilize(dt,stars)
     const ground=level(p)<1.3
     dispatch(p, ground ? stars : 0, now)
@@ -413,9 +413,9 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
           sound('land',m)
           if (dist(m,p)<16) kick(.62 * (1-dist(m,p)/16))
         }
-      } else if (m.dazed > now) {
+      } else if ((holding && d<6.5) || m.dazed > now) {
         m.charge = 0
-      } else if (m.charge) {
+      } else if (!holding && m.charge) {
         if (now >= m.charge) {
           m.charge = 0
           m.ready = now + (stars>=5?2.45:3)
@@ -427,7 +427,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
           if (dist(p, m) < radius && level(p) + jump < 1.3 && lineOpen(m, p, 0.18)) impact(m)
           if (dist(p, m) < 16) kick(.94 * (1-dist(p,m)/19))
         }
-      } else if (d < 4.7 && lineOpen(m, target, 0.3)) {
+      } else if (!holding && d < 4.7 && lineOpen(m, target, 0.3)) {
         if (now > m.ready && now > nextStomp) {
           m.charge = now + 1.35
           nextStomp = now + 2.35
@@ -436,6 +436,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
           sound('charge',m)
         }
       } else {
+        if(holding)m.charge=0
         const [dx, dz] = steer(m, target, now, false)
         const step = dt * (m.index ? 6.8 : 5.7)
         const next = { x: m.x + dx * step, z: m.z + dz * step }

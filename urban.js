@@ -153,7 +153,7 @@ export function superstructure(plan, { box, add, finish }, parent, tint, surface
     for (const y of [shorter * 0.38, shorter * 0.86]) {
       surface(0,0,4,4.7,y-.8,y+.8)
       box(0, y, 0, 4, 1.6, 4.7, ink)
-      box(0, y, 0, 4, 0.63, 4.75, lamp)
+      box(0, y, 0, 3.92, 0.63, 4.75, lamp)
     }
   } else if (form === 'garden') {
     const n = Math.max(3, Math.floor(h / 2))
@@ -193,7 +193,7 @@ export function superstructure(plan, { box, add, finish }, parent, tint, surface
     for (let k = -2; k <= 2; k++) {
       const x = k * 3.6
       for (let i = 0; i < 5; i++)
-        box(x - 1.44 + i * 0.72, 2.37 + i * 0.22, 0, 0.73, 0.68, 18, i % 2 ? steel : wall)
+        box(x - 1.44 + i * 0.72, 2.37 + i * 0.22, 0, 0.73, 0.68, i % 2 ? 17.92 : 17.96, i % 2 ? steel : wall)
       box(x + 1.81, 2.94, 0, 0.065, 0.63, 17, lamp)
       for (let i = -3; i <= 3; i++) box(x, 2.96, i * 2.58, 3.62, 0.08, 0.19, ink)
       box(x, 1.25, 9.12, 3, 0.97, 0.18, k % 2 ? tint : ink)

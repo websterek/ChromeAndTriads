@@ -190,18 +190,18 @@ body:has(#panel:is(.talk,.reply)[open]) #hud {visibility: hidden}
 #panel.phone button.choice {border-width: 0 0 1px; border-radius: 0; padding: 11px}
 #panel.phone button.choice:not(:focus,:hover) {background: #142a42; border-color: #315275}
 #panel.phone .menu-body > span {font-size: 16px; background: #244466; border-radius: 0}
-#panel.settings {
+#panel:is(.settings,.pause) {
   width: min(540px, 94vw);
   background: #162133;
   border: 1px solid #687c99;
   border-radius: 0;
   --a: #a9d8ff;
 }
-#panel.settings h2 {font: bold 25px var(--pixel-type); text-transform: none; letter-spacing: 0; color: white}
-#panel.settings button.choice {border: none; border-radius: 0; padding: 12px; font: bold 16px var(--pixel-type)}
-#panel.settings button.choice:not(:hover,:focus) {background: #23344b}
+#panel:is(.settings,.pause) h2 {font: bold 25px var(--pixel-type); text-transform: none; letter-spacing: 0; color: white}
+#panel:is(.settings,.pause) button.choice {border: none; border-radius: 0; padding: 12px; font: bold 16px var(--pixel-type)}
+#panel:is(.settings,.pause) button.choice:not(:hover,:focus) {background: #23344b}
 #panel.settings button.choice::after {content: '‹  ›'; font-size: 20px}
-#panel.settings button small {margin-top: 3px}
+#panel:is(.settings,.pause) button small {margin-top: 3px}
 #panel.manual {border-color: #85d8ff; background: #0c2032}
 #panel.skills, #panel.atlas {
   background: linear-gradient(#56eac309 1px,transparent 1px),linear-gradient(90deg,#56eac309 1px,transparent 1px),#081727;
@@ -802,7 +802,7 @@ body:has(#panel:is(.talk,.reply)[open]) #hud {visibility: hidden}
 #panel.crew[data-menu-depth="root"] button.choice:first-of-type {border-left:4px solid var(--a);background:#193840}
 #panel.crew[data-menu-depth="root"] button.choice:first-of-type:is(:hover,:focus) {background:var(--a);color:#09171e}
 #panel.settings[data-menu-depth="root"] button.choice::after {content:'›'}
-#panel.settings[data-menu-depth="sub"] button.choice::after {content:none}
+#panel:is(.settings,.pause)[data-menu-depth="sub"] button.choice::after {content:none}
 #panel .crew-status {
   display:flex;gap:.45rem 1rem;flex-wrap:wrap;justify-content:space-between;
   padding:.55rem .7rem;border-block:1px solid var(--nav-border);color:#d8e6f5;

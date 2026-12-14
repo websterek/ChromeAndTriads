@@ -168,6 +168,7 @@ export function nightBus(canvas,caption){
   }
   return {
     active:()=>!!trip,
+    speed:()=>trip ? 15*Math.max(0,Math.min(1,trip.elapsed,trip.duration-trip.elapsed)) : 0,
     start(stop,arrive,still,duration=6){
       trip={stop,arrive,elapsed:0,still,duration}
       caption(lines[stop])

@@ -1,4 +1,5 @@
 import { mixer } from './sound/mixer.js'
+export { motorType } from './sound/mixer.js'
 
 export {channels,stations} from './sound/channels.js'
 export function soundtrack(settings) {
@@ -16,6 +17,7 @@ export function soundtrack(settings) {
     }
     if (ctx.state === 'suspended') ctx.resume()
   }
+  const listening=()=>!!ctx && settings.volume>0 && (settings.effects!==0||settings.ambience!==0)
   const audible=()=>ctx && settings.volume && settings.effects!==0
   function tick(ride,heat,paused,scene) {
     mix?.tick(ride,heat,paused,scene)
@@ -43,10 +45,11 @@ export function soundtrack(settings) {
       burst(pitch*1.6,duration*.72,level*2*p,pitch*.5,0,side)
     }
     switch(kind){
+      case 'npc-step':
       case 'step':
       case 'wet':
       case 'metal': {
-        side=foot++%2?.13:-.13
+        if(!side)side=foot++%2?.13:-.13
         thud(152,.102,.136)
         burst(1300*k,.115,.095*p,430,.018,side)
         burst(2550*k,.084,.052*p,950,.06,-side)
@@ -86,6 +89,54 @@ export function soundtrack(settings) {
         thud(159,.2,.26)
         burst(2310,.112,.23*p,640,.046,side)
         burst(860,.14,.27*p,290,.09,side)
+        break
+      case 'car-open':
+        burst(1950*k,.10,.27*p,990,0,side,2)
+        burst(690*k,.27,.15*p,290,.06,side,1.9)
+        break
+      case 'car-close':
+        thud(123,.32,.20)
+        burst(1650*k,.082,.30*p,480,.014,side)
+        break
+      case 'cab-open':
+      case 'cab-close': {
+        const closing=kind==='cab-close'
+        burst(2250,.37,.31*p,closing?460:1100,0,side,1.2,.03)
+        note(closing?188:124,.25,.085*p,'triangle',t,closing?82:287,side,.024)
+        if(closing)burst(720,.13,.28*p,255,.24,side)
+        break
+      }
+      case 'rail-open':
+      case 'rail-close': {
+        const closing=kind==='rail-close'
+        if(closing){
+          note(876,.105,.094*p,'triangle',t,undefined,side)
+          note(714,.115,.085*p,'triangle',t+.12,undefined,side)
+        }
+        burst(1800,.52,.33*p,closing?550:890,closing ? .16 : 0,side,1.1,.07)
+        burst(350,.15,.25*p,155,closing ? .55 : .33,side)
+        break
+      }
+      case 'lift-start':
+        burst(510,.34,.18*p,250,0,side,1.5)
+        note(72,.37,.14*p,'triangle',t,148,side,.035)
+        break
+      case 'lift-stop':
+        thud(163,.20,.23)
+        note(681,.32,.094*p,'sine',t+.055,undefined,side)
+        note(1020,.36,.078*p,'sine',t+.15,undefined,side)
+        break
+      case 'hydraulic':
+        burst(550,.42,.23*p,850,0,side,1.3,.065)
+        note(116,.36,.13*p,'triangle',t,161,side,.06)
+        break
+      case 'foam':
+        burst(2300,.78,.28*p,910,0,side,.72,.055)
+        burst(3200,.31,.16*p,730,.25,side,.9)
+        break
+      case 'bike-mount':
+        burst(980,.14,.16*p,440,0,side,1.3)
+        note(116,.18,.11*p,'triangle',t,70,side)
         break
       case 'wood':
         thud(264,.18,.21)
@@ -223,5 +274,5 @@ export function soundtrack(settings) {
   function silenceVoice(channel){
     mix?.voice.stop(channel)
   }
-  return {unlock,tick,now:()=>mix?.station.now(),skip:()=>mix?.station.skip(settings.radio),tone,contact,play,drum,boost,horn,cry,breakage,speak,silenceVoice}
+  return {unlock,tick,listening,now:()=>mix?.station.now(),skip:()=>mix?.station.skip(settings.radio),tone,contact,play,drum,boost,horn,cry,breakage,speak,silenceVoice}
 }

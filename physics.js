@@ -8,7 +8,7 @@ import { startPass, followPass, guardPass, roomToAdvance, overlaps } from './pas
 import { planVisit } from './drivers.js'
 import { streets } from './roads.js'
 import { outageAt } from './life.js'
-import { limit, waterRuns, freight } from './frontier.js'
+import { limit, waterRuns, freight, sea } from './frontier.js'
 import { World, Vec2, Box, Circle } from 'planck'
 import { clear, solid, removeSolid, level, deckHeight, deckX, deckSurfaces, deckWidth, deckSlab, rampEntry, viaducts, crossings, obstacles, inCanal, canal } from './layout.js'
 import { opening } from './vertical.js'
@@ -88,6 +88,19 @@ export function joltCar(car,point,dx,dz,power=1) {
     car.suspension.dr+=clamp(local.x/b.getMass()*1.7,2.4)
     car.suspension.dp-=clamp(local.y/b.getMass()*1.25,1.8)
   }
+}
+
+function drivenCollisionWear(car, deltaV) {
+  const excess = Math.max(0, deltaV - 3.2)
+  const dent = Math.min(.34, excess * .014 + excess * excess * .00035) * (car.reinforced ? .55 : 1)
+  if(!(dent>0))return 0
+  // A bumper can touch several fixtures during one impact. Only charge the
+  // strongest dent in that contact burst, including a harder follow-up hit.
+  const sameImpact=clock<(car.crashWearUntil||0)
+  const previous=sameImpact?car.crashWearPeak:0
+  if(!sameImpact)car.crashWearUntil=clock+.2
+  car.crashWearPeak=Math.max(previous,dent)
+  return car.crashWearPeak-previous
 }
 
 export function initPhysics(onImpact, onLand = () => {}, trafficCenter) {
@@ -260,9 +273,16 @@ export function initPhysics(onImpact, onLand = () => {}, trafficCenter) {
     for (let o of [a, b]) {
       if (!o) continue
       o.shake = Math.min(1, impulse / (o.type ? 4000 : 360))
-      if (o.type && impulse > 2600) {
-        o.damage = Math.min(1, o.damage + impulse / (o.derbyTarget ? 33000 : o.reinforced ? 82000 : 45000))
-        if ((impulse > 8500 && o.damage >= .72) || (impulse > 16000 && o.damage >= .58)) o.overheat = true
+      if (o.type && !o.exploded && impulse > 2600) {
+        const driven=o===driver
+        const deltaV=impulse/o.rigid.getMass()
+        const wear=driven ? drivenCollisionWear(o,deltaV) : impulse/(o.derbyTarget ? 33000 : o.reinforced ? 82000 : 45000)
+        if(!wear)continue
+        o.damage=Math.min(1,o.damage+wear)
+        const fireRisk=driven
+          ? (deltaV>=12 && o.damage>=.88) || o.damage>=.99
+          : (impulse>8500 && o.damage>=.72) || (impulse>16000 && o.damage>=.58)
+        if(fireRisk)o.overheat=true
         o.g.children[0].scale.z = 1 - o.damage * 0.12
         if (o !== driver) o.disabled = clock + 1.6
       }
@@ -293,7 +313,9 @@ function control(car, gas, steering, brake, slip = 0) {
   const spec = handling(car === driver ? car : null)
   const load = car.load ? .72 : car.joint ? .84 : 1
   const flying = car.canFly && car.altitude > 0
-  const road = !flying && !car.boat
+  const afloat = car.boat || (car.pontoons && !level(car) && (inCanal(car.x,car.z)||sea(car.x,car.z)))
+  if(car.pontoons || car.afloat)car.afloat=afloat
+  const road = !flying && !afloat
   const playerCar = car === driver && road && !car.bike && !spec.tracks
   let lock = .61 * spec.lock * load / (1 + pace * .043 + (pace * .037) ** 2)
   // Full keyboard input should build into the turn, with more steering
@@ -312,7 +334,7 @@ function control(car, gas, steering, brake, slip = 0) {
   const traction = road ? 1 - clamp(slip,1.8) * .26 : 1
   const brakeForce = (road ? spec.brake ?? 15 : 14) * traction * (.65 + .35 * load)
   const drive = flying && car.thrust ? car.thrust : car.tuned ? 14 : spec.drive
-  let thrust = gas * (car.pilotBoost ? 1.2 : 1) * drive * load * (1 - car.damage * 0.4)
+  let thrust = gas * (car.pontoons ? .74 : 1) * (car.pilotBoost ? 1.2 : 1) * drive * load * (1 - car.damage * 0.4)
   if (car === driver && car.boosting && gas > 0) thrust += 12
   const stopping = gas * speed < 0 && pace > .15
   if (stopping) thrust = -clamp(speed / step, brakeForce)
@@ -327,7 +349,7 @@ function control(car, gas, steering, brake, slip = 0) {
     const yaw = steering * spec.tracks / (1 + pace * .08)
     b.setAngularVelocity(b.getAngularVelocity() * .82 + yaw * .18)
     tire(b, 0, 0, spec.grip * 14 * traction)
-  } else if (car.boat) {
+  } else if (afloat) {
     tire(b, -1.55, car.turn, 7.5 * spec.grip)
     tire(b, 1.55, 0, (brake ? 1.1 : 7) * spec.rear)
   } else {
@@ -993,7 +1015,8 @@ function resolveStrikes() {
     impulse(body, v, -loss / Math.max(1, v.length()), Vec2(pole.x, pole.z))
     car.shake = 0.66
     if (car.type) {
-      car.damage = Math.min(1, car.damage + Math.min(speed, 30) / (car.reinforced ? 1200 : 600))
+      const divisor=car===driver?(car.reinforced?3000:1650):(car.reinforced?1200:600)
+      car.damage = Math.min(1, car.damage + Math.min(speed, 30) / divisor)
       car.g.children[0].scale.z = 1 - car.damage * 0.12
       if (car === driver) impact(car, loss, false, pole)
     }

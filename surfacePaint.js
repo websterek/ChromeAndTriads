@@ -1,7 +1,7 @@
 import { MeshBasicMaterial, Uint8BufferAttribute } from 'three'
 
 // One byte per vertex keeps all finishes in the existing merged draw calls.
-export const finishType = { plain:0, slab:1, brick:2, ribbed:3, timber:4, plate:5, tread:6, glass:7 }
+export const finishType = { plain:0, slab:1, brick:2, ribbed:3, timber:4, plate:5, tread:6, glass:7, asphalt:8 }
 export function paintSurface(geometry, kind) {
   const values = new Uint8Array(geometry.attributes.position.count)
   if (kind) values.fill(kind)
@@ -28,6 +28,11 @@ float patina(vec4 face){
   vec2 pixel=floor(p/.08);
   p=(pixel+.5)*.08;
   float grain=(fleck(pixel)-.5)*.13*fine;
+  if(face.w>7.5){
+    float stone=fleck(floor(p/.17))-.5;
+    float wear=fleck(floor(p/1.35))-.5;
+    return 1.+grain+stone*.30*pattern+wear*.28*(1.-smoothstep(.24,.50,footprint));
+  }
   if(face.w>6.5){
     float stripe=mod(pixel.x-pixel.y,19.);
     return 1.+pattern*(stripe<3.?.22:stripe==4.?.1*fine:-.035);

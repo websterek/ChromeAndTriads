@@ -25,6 +25,8 @@ const chassis = {
   excavator: { drive: 7.5, lock: .9, grip: 1.3, rear: 1.1, response: .14, tracks: 1.55 },
   tow: { brake: 13, drive: 10, lock: 0.95, grip: 0.98, rear: 1.2, response: 0.16 },
   service: { drive: 10.8, lock: 1.12, grip: 1.1, rear: 1.04, response: 0.21 },
+  foam: { brake: 14, drive: 8.2, lock: .9, grip: 1.03, rear: 1.16, response: .15 },
+  amphibious: { brake: 13, drive: 10, lock: 1.05, grip: .92, rear: .98, response: .18 },
   hopper: { drive: 13, lock: 1.1, grip: 1, rear: 0.88, response: 0.26 },
   Talon: { brake: 16, drive: 10, lock: 1, grip: 1, rear: 1, response: 0.2 },
 }
@@ -63,16 +65,16 @@ export function stopShell(o) {
   o.vx = o.vz = o.vy = o.steer = o.bank = o.pitch = 0
 }
 
-function shellClear(o,x,z,fly,floating){
+function shellClear(o,x,z,fly,wading){
   if(!fly&&(o.perch||o.air&&o.altitude>2))
     return openAt(x,z,o.altitude,.45)&&streetOpen(x,z,o.altitude,.45)
-  const airborne=fly||!!o.air||!!o.footing||floating
+  const airborne=fly||!!o.air||!!o.footing||wading
   return clear(x,z,.51,airborne,o.altitude||0)&&(fly||!airborne||streetOpen(x,z,o.altitude))
 }
 
 // Camera-relative steering for the two service machines. Integrate in
 // short steps so a boosted Roller cannot skip a thin wall at low FPS.
-export function pilot(o, dt, dx, dz, speed, high, floating=false) {
+export function pilot(o, dt, dx, dz, speed, high, wading=false) {
   const fly = o.role === 'Kite'
   if (o.vx == null) stopShell(o)
   const input = Math.hypot(dx, dz)
@@ -123,9 +125,9 @@ export function pilot(o, dt, dx, dz, speed, high, floating=false) {
       az = (o.vz - vz) / h
     o.pitch = damp(o.pitch, limit((ax * s + az * c) * (fly ? 0.009 : -0.0025), fly ? 0.38 : 0.085), 10, h)
     o.bank = damp(o.bank, limit((ax * c - az * s) * (fly ? -0.012 : 0.003), fly ? 0.5 : 0.13), 9, h)
-    if (shellClear(o,o.x+o.vx*h,o.z,fly,floating))o.x+=o.vx*h
+    if (shellClear(o,o.x+o.vx*h,o.z,fly,wading))o.x+=o.vx*h
     else o.vx=0
-    if (shellClear(o,o.x,o.z+o.vz*h,fly,floating))o.z+=o.vz*h
+    if (shellClear(o,o.x,o.z+o.vz*h,fly,wading))o.z+=o.vz*h
     else o.vz=0
     if (!fly) o.phase += (-o.vx * s - o.vz * c) * h
   }

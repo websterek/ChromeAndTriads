@@ -1606,6 +1606,74 @@ body:has(#shutdown:not([hidden],.impact)) > canvas {
 #hud:has(#optic:not([hidden])) :is(#target,#prompt,#actions,#objective,#radar) {visibility:hidden}
 .jade-meter{height:28px;position:relative;background:linear-gradient(90deg,#1b333c calc(var(--at) - 12.5%),#41d6a4 0 calc(var(--at) + 12.5%),#1b333c 0);margin:18px 4px;border:1px solid #678f94}
 .jade-meter i{position:absolute;width:4px;top:-5px;bottom:-5px;background:white;box-shadow:0 0 5px #111}
+
+#panel.exchange {
+  width: min(760px, 94vw);
+  box-sizing: border-box;
+}
+#panel.exchange[open] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#panel.exchange > :is(h2, .menu-body, .return) {grid-column: 1 / -1}
+#panel.exchange .menu-body {margin: 4px 0}
+.exchange-header, .exchange-values, .exchange-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.exchange-header .exchange-balance, .exchange-row, .exchange-tip {
+  border: 1px solid #33586c;
+  background: #102538;
+}
+.exchange-header .exchange-balance {padding: 8px 12px}
+.exchange-balance, .exchange-name, .exchange-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.exchange-balance span {display: grid;gap: 2px}
+#panel.exchange .exchange-balance small {color: #aecbdc;font-size: 15px;line-height: 1.15}
+#panel.exchange .exchange-balance strong, #panel.exchange .exchange-name strong {color: #eefaff;font-size: 17px;line-height: 1.1}
+#panel.exchange .exchange-values .exchange-balance:first-child strong {color: #ffdf8a}
+.exchange-list {display: grid;gap: 6px;padding: 0;margin: 9px 0;list-style: none}
+.exchange-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.1fr) minmax(0, 1.55fr);
+  align-items: center;
+  gap: 10px;
+  padding: 7px;
+}
+.exchange-name .menu-icon {width: 24px;height: 24px;color: #7fffd5}
+.exchange-row:nth-child(2) .exchange-name .menu-icon {color: #9dc7ff}
+.exchange-row:nth-child(3) .exchange-name .menu-icon {color: #ffc17a}
+.exchange-row:nth-child(4) .exchange-name .menu-icon {color: #dfabf6}
+#panel.exchange button {margin: 0}
+#panel.exchange .exchange-actions button.choice {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 8px;
+  gap: 4px;
+}
+#panel.exchange .exchange-actions button.choice small {display: none}
+#panel.exchange .exchange-actions button.choice .menu-icon {width: 16px;height: 16px}
+#panel.exchange .exchange-actions button.choice:disabled {
+  color: #a4bacd;
+  background: #0c1c2a;
+  opacity: .7;
+}
+.exchange-tip {margin: 0;padding: 8px 10px;line-height: 1.2}
+.exchange-tip strong {color: #75ffdc;margin-right: 5px}
+@media (max-width: 630px) {
+  #panel.exchange[open] {grid-template-columns: minmax(0, 1fr)}
+  .exchange-row {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    gap: 7px;
+  }
+  #panel.exchange .exchange-balance small {font-size: 14px;overflow-wrap: normal}
+  .exchange-actions {grid-column: 1 / -1}
+}
 #cover #legacy{font-size:13px;color:#a8bec8;min-height:32px}
 #cover:has(#recap:not([hidden])) nav{margin-top:2.4vh;gap:4px}
 #cover:has(#recap:not([hidden])) h1{font-size:min(9vw,13vh);margin-block:2vh}

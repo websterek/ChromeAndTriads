@@ -2,6 +2,7 @@ import { signTexture } from './signPaint.js'
 import { gameplayView } from './viewBounds.js'
 import {surfaceMesh} from './layout.js'
 import { StreetPaint, finishType as surface, paintSurface } from './surfacePaint.js'
+import { groundPaint, groundTileMetres } from './groundPaint.js'
 import { foundation, tier,deckHeights } from './exteriors.js'
 import { drawbridge, freightX } from './drawbridge.js'
 import { tenants, looks } from './retail.js'
@@ -314,7 +315,7 @@ function building(x, z, id, sx = 1, sz = 1, kind = 0, turn = 0) {
     }
     const awning = oldTown?2.45:arcade?2.1:exchange ? .9:1.35
     box(0,3.67,9.9,19.7,oldTown ? .48:.3,awning,oldTown?'#425454':ink)
-    box(0,3.77,9.91+awning/2,19.7,arcade ? .21:.08,.04,oldTown?plan.lamp:accent)
+    box(0,3.77,9.91+awning/2,19.56,arcade ? .21:.08,.04,oldTown?plan.lamp:accent)
     box(0, 5.8, 9.9, 19.7, 0.1, 0.1, accent)
     box(0, 1.65, 9.8, 2.5, 3.3, 0.28, ink)
     box(0, 1.6, 9.96, 2.2, 3.2, 0.08, accent)
@@ -478,6 +479,7 @@ const road = new T.ShaderMaterial({
     streetMap: { value: streetMap },
     shorelineMap: { value: waterMask },
     paths: { value: paths },
+    groundPaint: { value: groundPaint() },
     clock: { value: 0 },
     weatherHaze: { value: 0 },
     snowCover: { value: 0 },
@@ -492,7 +494,7 @@ const road = new T.ShaderMaterial({
   vertexShader: `varying vec3 p;
  void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
   fragmentShader: `varying vec3 p;
- uniform sampler2D paths,shorelineMap,streetMap;
+ uniform sampler2D paths,shorelineMap,streetMap,groundPaint;
  uniform float clock,weatherHaze,snowCover;
  uniform vec4 bazaar;
  uniform vec3 viewRay;
@@ -540,7 +542,8 @@ const road = new T.ShaderMaterial({
  }
  void main(){
  vec2 uv=p.xz;
- float footprint=max(length(dFdx(uv)),length(dFdy(uv)));
+ vec2 footprintX=dFdx(uv),footprintY=dFdy(uv);
+ float footprint=max(length(footprintX),length(footprintY));
  vec2 waterUV=(floor(uv/${unit})+.5)*${unit};
  vec4 shoreCell=texture2D(shorelineMap,waterUV/${limit*2}.+.5);
  float river=abs(waterUV.y-100.-3.2*sin(waterUV.x*.044));
@@ -586,14 +589,22 @@ const road = new T.ShaderMaterial({
  float joined=min(feeder,edge)-.375*shoulder*shoulder;
  float highwayPaint=smoothstep(.1,2.4,edge);
  float wet=(noise(uv*.62)+noise(uv*.25))*.5;
- vec3 asphalt=vec3(.009,.015,.022);
+ vec4 material=textureGrad(groundPaint,uv/${groundTileMetres}.,footprintX/${groundTileMetres}.,footprintY/${groundTileMetres}.);
+ float fineDetail=1.-smoothstep(.16,.42,footprint);
+ float patchDetail=1.-smoothstep(.30,.85,footprint);
+ float repairTone=(material.g-.5)*patchDetail;
+ vec3 asphalt=vec3(.015,.021,.029)*(1.+(material.r-.5)*fineDetail*.8+repairTone*1.65);
  vec3 col=asphalt;
  float clearLane=smoothstep(.55,1.15,junction);
  float curbDetail=smoothstep(.15,1.8,junction-edge);
  if(edge>0.){
- col=vec3(.044,.064,.076)*(.7+.4*hash(floor(uv)));
- vec2 seam=abs(fract(uv+.5)-.5);
- col*=mix(.66,1.,step(min(.5*footprint,.05),min(seam.x,seam.y)));
+ vec2 slab=waterUV/vec2(1.7,1.3);
+ slab.x+=.5*mod(floor(slab.y),2.);
+ vec2 seam=abs(fract(slab+.5)-.5);
+ float grout=1.-smoothstep(.018,.035+min(footprint*.25,.10),min(seam.x,seam.y));
+ col=vec3(.045,.064,.076)*(.74+.44*hash(floor(slab))+.35*(material.a-.5));
+ col*=1.-grout*patchDetail*.48;
+ col*=1.+(material.r-.5)*fineDetail*.45;
  if(edge<.31)col=mix(vec3(.15,.16,.19),b<2.?vec3(.36,.3,.22):vec3(.026,.036,.065),curbDetail);
  if(edge>.44&&edge<.69)col=mix(vec3(.025,.19,.24),vec3(.03),curbDetail*step(.85,mod(b,1.)));
  }else{
@@ -613,10 +624,27 @@ const road = new T.ShaderMaterial({
    if(min(fract(slab.x),fract(slab.y))<.075)tile*=.48;
    surface=mix(asphalt,tile,blend);
  }else if(r<=4.){
-   surface=mix(asphalt,vec3(.026,.034,.054),blend);
+   surface=mix(asphalt,vec3(.026,.034,.054)*(1.+repairTone*1.35+(material.r-.5)*fineDetail*.48),blend);
  }else if(r>=7.99){
-   surface=mix(asphalt,vec3(.013,.019,.032),blend);
+   surface=mix(asphalt,vec3(.017,.023,.037)*(1.+repairTone*1.35+(material.r-.5)*fineDetail*.72),blend);
    if(edge> -1.55)surface=mix(surface,vec3(.023,.076,.085),blend);
+ }
+ // Cast access covers sit in the asphalt layer so road paint remains above them.
+ vec2 coverCell=floor(uv/12.);
+ if(junction>2.&&edge<-.85&&hash(coverCell+9.)>.46){
+   vec2 offset=vec2(hash(coverCell+12.),hash(coverCell-17.))*.54-.27;
+   vec2 cover=(fract(uv/12.)-.5-offset)*12.;
+   float disk=length(cover);
+   if(disk<.58){
+     vec3 metal=vec3(.045,.058,.063);
+     float rim=1.-smoothstep(.025,.075+footprint*.24,abs(disk-.47));
+     float slots=step(.49,fract(cover.x*9.))*step(abs(cover.y),.29)*step(disk,.37);
+     surface=mix(surface,metal*(.69+.38*rim-.31*slots*fineDetail),patchDetail);
+   }
+ }
+ if(edge<-.21&&edge>-.76&&b<.58&&junction>2.8&&hash(floor(uv/8.)+23.)>.55){
+   float grating=step(.5,fract(b*8.));
+   surface=mix(surface,vec3(.025,.034,.043)*(.75+grating*.65*fineDetail),patchDetail);
  }
  vec3 lines=surface;
  if(r<3.5){
@@ -707,7 +735,9 @@ const road = new T.ShaderMaterial({
  land=mix(land,mix(vec3(.014,.032,.093),vec3(.07,.24,.21),band),smoothstep(357.,402.,ridge.y));
  // At feeder mouths the two pavements share a single unpainted throat.
 
- vec3 highway=mix(asphalt,vec3(.021,.029,.048),highwayPaint);
+ float terrainDetail=(material.b-.44)*(.3+.70*fineDetail)+(material.a-.5)*.62;
+ land*=1.+terrainDetail*.74;
+ vec3 highway=mix(asphalt,vec3(.021,.029,.048)*(1.+repairTone*1.4+(material.r-.5)*fineDetail*.42),highwayPaint);
  highway=mix(highway,vec3(.28,.35,.40),track.g*highwayPaint);
  highway=mix(highway,vec3(.96,.54,.11),track.b*highwayPaint);
  vec3 outskirts=mix(land,highway,track.r);
@@ -718,7 +748,8 @@ const road = new T.ShaderMaterial({
  }
  if(abs(uv.x)<240.&&river>=9.5&&river<14.&&edge>2.9){
    float wetBank=1.-smoothstep(9.55,13.4,river);
-   vec3 bankSoil=mix(vec3(.052,.073,.064),vec3(.19,.168,.104),noise(waterUV*1.3));
+   float silt=clamp(material.a*.72+material.b*.28,0.,1.);
+   vec3 bankSoil=mix(vec3(.047,.068,.061),vec3(.20,.175,.105),silt);
    col=mix(col,bankSoil,wetBank*.86);
  }
  // Exposed coast cells fade from dark wet sediment into the dry terrain.
@@ -846,7 +877,8 @@ for (const { x, z, side: s, angle } of curbs(38)) {
   finish(g)
   box(a - s * 1.25, 5.4, b, 2.65, 0.16, 0.29, steel)
   pole.arm = finish(g)
-  box(a - s * 2, 5.3, b, 1.4, 0.1, 0.29, '#ddffff')
+  // The lens seats under the arm with a visible rim around it.
+  box(a - s * 2, 5.3, b, 1.4, 0.1, 0.23, '#ddffff')
   pole.strip = finish(g)
   pole.glow = glow(g, a - s * 2, 5.2, b, 4, 3, cyan)
   box(a, 3.8, b, 0.62, 1.5, 0.58, ink)
@@ -1313,6 +1345,15 @@ export function stride(o, speed, dt) {
     arm.rotation.z = (i === 0 ? -1 : 1) * (0.08 + 0.06 * b)
     arm.children[1].rotation.x = 0.16 + 0.96 * b
   }
+}
+export function walkStride(o,x,z,dt,face=true) {
+  const dx=o.x-x, dz=o.z-z
+  const speed=dt>0?Math.hypot(dx,dz)/dt:0
+  if(face && speed>.12){
+    const turn=Math.atan2(-dx,-dz)-o.g.rotation.y
+    o.g.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*10))
+  }
+  stride(o,speed>.12?speed:0,dt)
 }
 const civilianBodies = {
   Sedan: { front:-9, rear:7, roof:14 },
@@ -2309,17 +2350,17 @@ for (let route of viaducts) {
       (deckX(route, z + 2) - deckX(route, z)) / 2,
       (deckHeight(z + 2) - deckHeight(z)) / 2,
     )
-    function deckBox(x, y, w, h, d, c) {
+    function deckBox(x, y, w, h, d, c, pattern) {
       let geom = new T.BoxGeometry(w, h, d)
       geom.applyMatrix4(shear)
-      add(geom, c, x, y, 0)
+      add(geom, c, x, y, 0,0,pattern)
     }
     const rail = route === 0 ? cyan : pink
-    deckBox(0, -0.31, 11.8, 0.62, 2.01, '#1b2846')
+    deckBox(0, -0.31, 11.8, 0.62, 2.01, '#233044',surface.asphalt)
     deckBox(0, 0.01, 11.4, 0.02, 0.055, ink)
     for (const s of [-1, 1]) {
-      deckBox(1.48 * s, 0.012, 1.58, 0.021, 1.995, '#111d36')
-      deckBox(3.75 * s, 0.012, 1.44, 0.021, 1.995, '#101932')
+      deckBox(1.48 * s, 0.012, 1.58, 0.021, 1.995, '#1b263b',surface.asphalt)
+      deckBox(3.75 * s, 0.012, 1.44, 0.021, 1.995, '#192338',surface.asphalt)
       deckBox(5.15 * s, 0.024, 0.37, 0.046, 1.99, ink)
       for (let k = 0; k < 6; k++) {
         box(
@@ -2398,10 +2439,10 @@ export function buildCrossings() {
         const y0 = deckHeight(z, route),
           y1 = deckHeight(z + 2, route)
         const shear = new T.Matrix4().makeShear(0, 0, 0, 0, (x1 - x0) / 2, (y1 - y0) / 2)
-        function strip(u, h, width, height, color, depth = 2, offset = 0) {
+        function strip(u, h, width, height, color, depth = 2, offset = 0, pattern) {
           const geometry = new T.BoxGeometry(width, height, depth)
           geometry.translate(u, h, offset).applyMatrix4(shear)
-          add(geometry, color, (x0 + x1) / 2, (y0 + y1) / 2, z + 1)
+          add(geometry, color, (x0 + x1) / 2, (y0 + y1) / 2, z + 1,0,pattern)
         }
         strip(
           0,
@@ -2409,10 +2450,11 @@ export function buildCrossings() {
           rail * 2 + 0.32,
           0.34,
           route === -40 ? '#4b2c37' : route === 80 ? '#202f49' : '#303745',
+          2,0,route===-40?surface.timber:surface.asphalt,
         )
         if (route === -40) {
           for (let i = 0; i < 5; i++)
-            strip(0, 0.01, w, 0.02, i % 2 ? '#845448' : '#724342', 0.36, -0.8 + i * 0.4)
+            strip(0, 0.01, w, 0.02, i % 2 ? '#845448' : '#724342', 0.36, -0.8 + i * 0.4,surface.timber)
         } else {
           strip(0, 0.02, 0.12, 0.04, gold, 1.3)
           strip(0, 0.01, w, 0.02, ink, 0.05)

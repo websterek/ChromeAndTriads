@@ -18,6 +18,7 @@ import {
   dist,
   voxels,
   stride,
+  walkStride,
 } from './world.js'
 import { clear, level } from './layout.js'
 import { lineOpen, pathTo } from './navigation.js'
@@ -60,6 +61,7 @@ function cabinet(turret) {
 }
 const stops = [...places, ...markets, ...addresses]
 const everydayStops = stops.filter((s) => !['Precinct', 'Clinic', 'Circuit'].includes(s.name))
+const onPavement=(x,z)=>margin(x,z)>=.3
 export const junctions = (() => {
   const sites = []
   function install(x, z) {
@@ -76,7 +78,7 @@ export const junctions = (() => {
   return sites
 })()
 
-export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spend, scatter, voice }) {
+export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spend, scatter, voice, present }) {
   const sites = junctions.map(({ x, z }, i) => {
     const mounted = i%3===0
     const g = cabinet(mounted)
@@ -383,9 +385,9 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
     controlled = host
     passenger = rider
     workOrder(host, rider)
-    pedestrians.observe(t, dt, p, host, rider, bots, cars, props, fixtures)
+    pedestrians.observe(t, dt, p, host, rider, bots, cars, props, fixtures,present)
     const available = (o) =>
-      !o.journey && !o.aid &&
+      !o.journey && !o.aid && !o.linkRecovery &&
       o.g &&
       o !== host &&
       o !== rider &&
@@ -512,17 +514,13 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
     o.passUntil = 0
     return true
   }
-  function advanceWalker(o, dx, dz, speed, dt) {
-    const step = pedestrians.steer(o, dx, dz, speed, dt)
-    const moving = step.x || step.z
+  function advanceWalker(o, dx, dz, speed, dt, allowed) {
+    const step = pedestrians.steer(o, dx, dz, speed, dt,allowed)
+    const {x,z}=o
     o.x += step.x * speed * dt
     o.z += step.z * speed * dt
     o.g.position.set(o.x, 0, o.z)
-    if (moving) {
-      const turn = Math.atan2(-step.x, -step.z) - o.g.rotation.y
-      o.g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 10))
-    }
-    stride(o, moving ? speed : 0, dt)
+    walkStride(o,x,z,dt)
   }
   function walk(o, dt, p) {
     if (!o.ambient) return false
@@ -595,8 +593,13 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
           return true
         }
       }else o.curb=null
-      if(margin(o.x+dx*.7,o.z+dz*.7)<.3)o.step*=-1
-      else advanceWalker(o,dx,dz,Math.abs(o.step),dt)
+      const open=sign=>margin(o.x+dx*.7*sign,o.z+dz*.7*sign)>=.3 &&
+        clear(o.x+dx*.7*sign,o.z+dz*.7*sign,.44)
+      if(open(1))advanceWalker(o,dx,dz,Math.abs(o.step),dt,onPavement)
+      else if(open(-1)){
+        o.step*=-1
+        advanceWalker(o,-dx,-dz,Math.abs(o.step),dt,onPavement)
+      }else advanceWalker(o,dx,dz,Math.abs(o.step),dt,onPavement)
       return true
     }
     if (!o.volunteer && !o.call && !o.motorist && o.destination && o.destination !== o.commute?.home && outageAt(o.destination)) {
@@ -614,7 +617,9 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
           o.call.repair = 0
           o.call = null
         }
-        return false
+        o.pause=now+.7
+        stride(o,0,dt)
+        return true
       }
       o.progressAt = now + 4
       o.check = { x: o.x, z: o.z }
@@ -672,8 +677,6 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
         Math.hypot(c.x + v.x * 0.67 - o.x - dx * 1.35, c.z + v.y * 0.67 - o.z - dz * 1.35) < 3.2
       ) {
         stride(o, 0, dt)
-        o.g.children[5].rotation.y = 0.42 * Math.sin(now * 5)
-        o.g.rotation.y = Math.atan2(o.x - c.x, o.z - c.z)
         return true
       }
     }

@@ -63,8 +63,9 @@ export function jadeFilm(){
   box(armour[3],0,0,.52,.78,.2,.05,jade,true)
   box(armour[2],0,0,.52,.3,.65,.05,scarlet)
   for(const s of [-1,1]){
-    box(armour[1],s*.34,-.07,0,.47,1.14,1.2,gold)
-    box(armour[3],s*.51,.39,0,.15,.55,1,scarlet)
+    // Recess the leg tops and give the helmet trim its own front and rear faces.
+    box(armour[1],s*.34,-.1,0,.47,1.14,1.2,gold)
+    box(armour[3],s*.51,.39,0,.15,.55,1.12,scarlet)
     box(crane,s*.82,0,0,.19,1.72,.42,gold).rotation.z=s*.28
   }
   box(crane,0,.9,0,2.4,.51,.7,iron)
@@ -72,7 +73,15 @@ export function jadeFilm(){
   box(booster,0,0,0,1.45,5.4,1.55,0xded3ba)
   box(booster,0,2.8,0,1,1,1,scarlet)
   const flame=box(booster,0,-4,0,.94,3,.9,0xffb248,true)
-  const rain=Array.from({length:105},(_,i)=>box(stage,(i*73%149)/8-9,0,(i*23%71)/7-5,.015,.29,.018,0x578296,true))
+  const rain=new T.InstancedMesh(boxGeometry,new T.MeshBasicMaterial({
+    color:0x578296,transparent:true,opacity:.46,depthWrite:false,
+  }),105)
+  rain.frustumCulled=false
+  rain.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  stage.add(rain)
+  const drop=new T.Object3D()
+  drop.scale.set(.034,.32,.034)
+  drop.rotation.z=-.1
   const vault=new T.Group(), table=new T.Group(), bench=new T.Group(), safe=new T.Group()
   stage.add(vault,table,bench,safe)
   const doors=[-1,1].map(side=>box(vault,side*1.38,1.9,-1.7,2.7,3.8,.4,steel))
@@ -90,7 +99,7 @@ export function jadeFilm(){
   const safeDoor=new T.Group()
   safeDoor.position.set(-1.07,1.12,-.87)
   safe.add(safeDoor)
-  box(safeDoor,1.04,0,0,2.12,2.2,.23,steel)
+  box(safeDoor,1.04,0,0,2.12,2.1,.23,steel)
   const safeLight=box(safeDoor,1.47,.36,.15,.25,.25,.12,scarlet,true)
   const pulse=new T.Mesh(new T.RingGeometry(.9,1,32),new T.MeshBasicMaterial({
     color:jade, transparent:true, side:T.DoubleSide, depthWrite:false,
@@ -134,7 +143,16 @@ export function jadeFilm(){
     })
     core.visible=!final
     core.position.set(fly?booster.position.x:assembly?0:2,fly?booster.position.y+1:assembly?2.45:1.28+Math.sin(t*3)*.14,fly?1:1.2)
-    for(let i=0;i<rain.length;i++)rain[i].position.y=8-((t*6+i*.91)%8)
+    // Rain keeps continuous motion while the props hold their pixel-art poses.
+    for(let i=0;i<rain.count;i++){
+      const fall=(age*(4.7+i%5*.42)+i*.91)%8
+      drop.position.set((i*73%149)/8-9+.052*fall,8-fall,(i*23%71)/7-5)
+      const taper=Math.min(1,fall*2,(8-fall)*2)
+      drop.scale.y=.32*taper
+      drop.updateMatrix()
+      rain.setMatrixAt(i,drop.matrix)
+    }
+    rain.instanceMatrix.needsUpdate=true
     const h=(final?2.45:3.3)-Math.min(.4,elapsed*.08),w=h*innerWidth/innerHeight
     Object.assign(camera,{left:-w,right:w,top:h,bottom:-h})
     camera.position.set((index%2?-4:4)+Math.sin(elapsed*.45),5.4,10)

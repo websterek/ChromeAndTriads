@@ -3,6 +3,7 @@
 const prices={
   talon:1200,swift:1800,atlas:2400,taxi:650,motorcycle:475,skiff:675,
   crane:1400,drill:1600,tow:800,dozer:1100,service:1500,hopper:950,excavator:1250,
+  foam:1350,amphibious:1650,
 }
 export function registrations(saved){
   return Object.keys(prices).filter(id=>id!=='taxi'&&Array.isArray(saved)&&saved.includes(id))

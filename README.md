@@ -51,7 +51,7 @@ Open **dist/Neon-Syndicate.html** in a browser with WebGL 2. That file includes 
 
 After the prologue, Pip pauses play to point out the objective, radar, hull, link, wallet and actions. Use **Enter**, **Space** or **Next** to continue. **Esc** skips the tour. Movement also takes you directly into play.
 
-* **F1** opens the searchable field guide during free play and on the title screen. **F1** also opens the guide from regular menus. **Tab → Help & settings → Field guide** works too. Replay the tour or turn off first-use tips here. Discoveries still save with tips disabled.
+* **F1** opens the searchable field guide during free play and on the title screen. **F1** also opens the guide from regular menus. **Tab → Field guide** works too. Replay the tour or turn off first-use tips here. Discoveries still save with tips disabled.
 * Follow a **?** on foot. Walk up to street activities or press **E** to enter a venue. Helpful residents can point out nearby discoveries. Others may chat, brush you off, or keep walking. **Follow a mystery lead** in the field guide also pins an optional discovery. **L** lets you track the main case again.
 * The guide only lists the basics and notes earned in play. The replay menu grows as you explore. Visiting a venue can reveal a group of related activities. You can try different approaches to the same street encounter and learn about hiding from patrols, fighting, jamming signals or talking to residents as you go.
 
@@ -136,9 +136,9 @@ Open the [interactive world plan](docs/Kairo-atlas.html) locally to explore all 
 
 ## Language / Język
 
-Select **Polski** on the title screen or **Tab → Settings → Language** during play. The game uses the browser language on first launch and remembers your choice on this device.
+Select **Polski** on the title screen or **Esc → Settings → Language & hints** during play. The game uses the browser language on first launch and remembers your choice on this device.
 
-Wybierz **Polski** na ekranie tytułowym lub **Tab → Settings → Language** w trakcie gry. Aby wrócić do angielskiego, wybierz **Tab → Ustawienia → Język**. Zmiana języka nie wpływa na postępy w grze.
+Wybierz **Polski** na ekranie tytułowym lub **Esc → Settings → Language & hints** w trakcie gry. Aby wrócić do angielskiego, wybierz **Esc → Ustawienia → Język i podpowiedzi**. Zmiana języka nie wpływa na postępy w grze.
 
 ## Losing a shell
 
@@ -183,7 +183,7 @@ After Karaoke, follow the gold route to Pip outside the garage to start **Lost C
 | Attempt transfer                                          | Tap Space each time the white line enters the cyan zone |
 | Return to Vale                                            | R outside a vehicle or interior                         |
 | Map, pause, side jobs                                     | M                                                       |
-| Crew deck, journal, garage waypoint, settings             | Tab                                                     |
+| Crew deck, journal, equipment, and travel             | Tab                                                     |
 | Recall a purchased Talon                                  | C                                                       |
 | Vehicle market on foot                                    | Y                                                       |
 | Switch between street driving and flight                  | V in the Swift, Atlas or Talon                           |
@@ -192,7 +192,7 @@ After Karaoke, follow the gold route to Pip outside the garage to start **Lost C
 | Next / previous station, skip track, tuner                 | N / comma, period, F6                                                       |
 | Zoom                                                      | Hold **Z** for a wider view                             |
 | Advance a scene                                           | Click, E, Enter, or Space                               |
-| Skip dialogue or close a menu                             | Escape                                                  |
+| Pause menu and settings, or skip a scene                             | Escape                                                  |
 
 Scanning is free. The first attempt costs 30 energy. Service machines and the consenting story courier are safe to borrow. Look for WATCHED on civilian links. An Officer with a clear view within 9 m can report them. A blackout prevents that report. Officers take four timed inputs and give three stars. A stolen badge hides you for 25 seconds. Your record stays active, and another crime breaks cover. Couriers move faster, engineers can take cars quietly, medics repair themselves, and scouts lose pursuit faster.
 
@@ -252,7 +252,7 @@ Tap **Space** to jump and press it again in the air for an air step. After an ai
 
 [Preview six stations](docs/FM-sampler.mp3)
 
-Press **F6** or choose **Tab → Radio tuner** to listen and select a frequency. **N** advances one station, **comma** goes back and **period** skips to the next song. The station saves on this device. During a session the tuner remembers the song and playback position for each station.
+Press **F6** or choose **Esc → Settings → Audio → Station** to listen and select a frequency. **N** advances one station, **comma** goes back and **period** skips to the next song. The station saves on this device. During a session the tuner remembers the song and playback position for each station.
 
 | FM | Station | Sound | Rotation |
 | --- | --- | --- | --- |
@@ -263,11 +263,11 @@ Press **F6** or choose **Tab → Radio tuner** to listen and select a frequency.
 | 102.3 | Express 7 | Jungle and drum & bass | Overpass · Fast Mail |
 | 106.8 | Canal Sound | Dub reggae | Floating Market · Low Tide |
 
-Every track has a matching percussion layer that fades in during pursuits. Dialogue lowers the music. Open **Tab → Settings** to adjust master volume, music, effects and ambience independently. Turning off the radio leaves street sounds active.
+Every track has a matching percussion layer that fades in during pursuits. Dialogue lowers the music. Open **Esc → Settings** to adjust master volume, music, effects and ambience independently. Turning off the radio leaves street sounds active.
 
 The offline build includes the original Ghost-Drive theme, stereo radio masters and pursuit layers. To regenerate them, install NumPy, SciPy and FFmpeg and run `python3 sound/theme.py`, `python3 sound/score.py` and `python3 sound/airplay.py`, followed by `npm run build`. Test the radio with `node sound/radio.test.js` and `node smoke.js --radio`.
 
-Footsteps follow the walking animation and change on wet streets and raised walkways. During driving, watch the rear wheels for tire slip and the cyan exhaust for boost. **Tab → Settings → Camera sway → Off** disables camera kicks and driving look-ahead, and softens screen flashes. Impact sounds and the payout indicator still work. With camera sway enabled, hits, vehicle boost, landings and nearby explosions produce brief camera impulses. Recoil follows the direction of the action.
+Footsteps follow the walking animation and change on wet streets and raised walkways. Nearby traffic and skyrail trains get louder as they approach and pan as they pass. Vehicle doors, onboard engines, elevator motors, and work equipment use the Effects level. Passing engines and rail rumble use the Ambience level. During driving, watch the rear wheels for tire slip and the cyan exhaust for boost. **Esc → Settings → Camera sway → Off** disables camera kicks and driving look-ahead, and softens screen flashes. Impact sounds and the payout indicator still work. With camera sway enabled, hits, vehicle boost, landings and nearby explosions produce brief camera impulses. Recoil follows the direction of the action.
 
 ## Car chases
 
@@ -616,6 +616,13 @@ The Bore Rig and Bulldozer can pivot on the spot with **A** or **D**. Allow more
 | Bulldozer | Halo Ward | Face crates, drums or street equipment and hit **G** to shove them with the blade. |
 | Grid Medic | Kite Anchorage | Suppress a fire, repair damaged vehicles or restart a failed power junction within 10 m. |
 | Springtail | Mirror Fen | Build speed before jumping. A jump lasts 1.2 seconds and reaches 3.6 m. Leave room to land. |
+| Foam tender | Near Kite Anchorage’s Grid Medic | Face a vehicle or building fire within 20 m and press **G**. The cannon needs a clear path to the fire. |
+| Mudskipper | Parked by a canal slipway | Press **G** to deploy pontoons, drive down the ramp, and cross the canal. Retract the pontoons after climbing back onto shore. |
+
+Find the new rigs under **Y → Work vehicles**. Use **Locate parked vehicle** to try one in the city, or buy it to unlock delivery. Work rigs require a chassis that can operate their controls.
+
+Use **Q** to scan the Signal Tech near Foundry Circle or the Salvage Tech near the canal slipway east of the city center. After linking, aim with the cursor and press **G**. The Signal Tech plants a decoy that draws active patrols for six seconds. The Salvage Tech pulls loose cargo toward you, so you can set up cover or weigh down a pressure switch.
+
 
 **Vehicle market.** Open **Y** on foot or use **Tab → Vehicle market**. Confirm a one-time purchase, then select **Deliver** on a clear street with no wanted stars. The Talon costs ₡1,200, Swift ₡1,800, Atlas ₡2,400 and Night Cab ₡650. Each purchase is saved for that campaign. The Night Cab in The Block uses the same registration. Finish active jobs and release loads before moving a vehicle assigned to them.
 

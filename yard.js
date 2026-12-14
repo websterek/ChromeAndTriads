@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RopeJoint } from 'planck'
 import { buildFleet } from './rigs.js'
 import { scene, cars, bots, props, dist, voxels, streetCargo } from './world.js'
-import { clear, level } from './layout.js'
+import { clear, level, waterDepth } from './layout.js'
 import { lineOpen } from './navigation.js'
 import { attachBody } from './physics.js'
 import { pushCargo, dropCargo } from './tumble.js'
@@ -45,7 +45,7 @@ function seamModel() {
   })
 }
 
-export function workYard({ data, life, fx, earn, tip, tone, motion, nearest, mark, suppress }) {
+export function workYard({ data, life, fx, earn, tip, tone, motion, nearest, mark, suppress, sound }) {
   const fleet = buildFleet()
   for (const c of fleet) {
     attachBody(c)
@@ -80,6 +80,8 @@ export function workYard({ data, life, fx, earn, tip, tone, motion, nearest, mar
     c.ready = delay
     fx.spray(at, level(at) + 0.6, c.light, 10)
     tone(510)
+    if(c.tool==='foam')sound('foam',c)
+    else if(c.mount&&!['service','hopper'].includes(c.tool))sound('hydraulic',c)
   }
   function release(c, reset = false) {
     if (c.joint) {
@@ -298,6 +300,16 @@ export function workYard({ data, life, fx, earn, tip, tone, motion, nearest, mar
         else tip('Vehicles repaired • ' + count)
         break
       }
+      case 'foam':
+        if(!suppress(c,20,p=>facing(c,p)>.72))return tip('Aim the cannon at a fire within 20 m')
+        cue(c,4,ahead(c,4))
+        fx.spray(ahead(c,4),2.1,0xc0eaff,24)
+        return
+      case 'amphibious':
+        if(c.pontoons && waterDepth(c.x,c.z)>0)return tip('Reach shore before retracting the pontoons')
+        c.pontoons=!c.pontoons
+        cue(c,.6)
+        return tip(c.pontoons?'Pontoons deployed':'Pontoons retracted')
       case 'hopper':
         c.hop = 1.2
         c.altitude = 0.01
@@ -315,6 +327,18 @@ export function workYard({ data, life, fx, earn, tip, tone, motion, nearest, mar
       const adjust = c === ride && !blocked && !c.burning && !c.dropping &&
         c.deck === undefined && (!level(c) || c.platform) && c.rigid.getLinearVelocity().length() < 3
         ? equipmentAxis * dt : 0
+      c.floatPods?.forEach((pod,i)=>{
+        const side=i*2-1
+        pod.position.x=T.MathUtils.lerp(pod.position.x,side*(c.pontoons?1.52:1),Math.min(1,dt*7))
+        pod.position.y=T.MathUtils.lerp(pod.position.y,c.pontoons ? .23 : .76,Math.min(1,dt*7))
+      })
+      if(adjust && (c.bucket || c.tool==='dozer')){
+        c.adjustSound=(c.adjustSound||0)-dt
+        if(c.adjustSound<=0){
+          sound('hydraulic',c)
+          c.adjustSound=.38
+        }
+      }else c.adjustSound=0
       if (c.bucket) {
         c.mount.rotation.x = T.MathUtils.clamp(c.mount.rotation.x + adjust, -.56, .78)
         const p = bucketPosition(c)
@@ -408,6 +432,7 @@ export function workYard({ data, life, fx, earn, tip, tone, motion, nearest, mar
   }
   function label(c) {
     if (c.seam) return 'Drilling • ' + Math.floor(100 - 50 * c.ready) + '%'
+    if(c.floatPods && !c.ready)return c.pontoons?'Retract pontoons':c.action
     if (c.ready) return Math.ceil(c.ready) + ' s'
     return c.load ? (c.bucket ? 'Dump bucket' : 'Drop cargo') : c.joint ? 'Release tow' : c.action
   }

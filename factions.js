@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bots, dist, robot, scene, stride } from './world.js'
+import { bots, dist, robot, scene, stride, walkStride } from './world.js'
 import { clear } from './layout.js'
 import { chasePoint, lineOpen, pathTo } from './navigation.js'
 import { margin } from './roads.js'
@@ -145,24 +145,24 @@ export function createFactions(data, anchors, api) {
   function tick(dt, state) {
     if (!live) return
     const {site,camera,guards,lamp,cone,captive} = live
-    const {p,time,grounded,clock} = state
+    const {p,time,grounded,clock,door} = state
     if(live.stage==='deliver'){
       if(!captive||captive.fall||captive.dazed>time)return
       if(!grounded||dist(captive,p)<1.9||dist(captive,p)>45){stride(captive,0,dt);return}
       const next=chasePoint(captive,p,time)
       const d=dist(captive,next)
+      const {x,z}=captive
       if(d>.15){
         const speed=Math.min(5.3,d/dt)
         api.move(captive,(next.x-captive.x)*speed*dt/d,(next.z-captive.z)*speed*dt/d)
-        captive.g.rotation.y=Math.atan2(captive.x-next.x,captive.z-next.z)
-        stride(captive,speed,dt)
       }
+      walkStride(captive,x,z,dt)
       return
     }
     const jammed = live.jamUntil > time || api.dark(camera)
     lamp.material.color.setHex(jammed ? 0x72d9ab : live.alarm ? 0xff754b : site.color)
     lamp.scale.y = jammed ? 1 : .9 + .36 * Math.sin(time*5)
-    if (dist(p,camera)>52) return
+    if (dist(door||p,camera)>52) return
     camera.g.rotation.y = Math.atan2(camera.x-site.post.x,camera.z-site.post.z)+Math.sin(clock*.41)*.9
     cone.visible = !jammed
     if (!live.alarm && !jammed && grounded && sees(camera,p)) {
@@ -173,17 +173,17 @@ export function createFactions(data, anchors, api) {
       if (o.fall) continue
       if (!o.resolve) {o.g.rotation.z=1.45;continue}
       if (o.dazed>time) continue
-      if (live.alarm && grounded && dist(o,p)<21) {
-        api.engage(o,p,dt,i)
+      if (live.alarm && (door || grounded) && dist(o,door||p)<21) {
+        api.engage(o,door||p,dt,i,!!door)
         continue
       }
       const atPost = (Math.floor(clock/10)+i)%2===0
       const next = atPost ? i ? site.second : site.post : i ? site.post : site.patrol
       const d = dist(o,next)
       if (d>.7) {
+        const {x,z}=o
         api.move(o,(next.x-o.x)*dt*2/d,(next.z-o.z)*dt*2/d)
-        o.g.rotation.y = Math.atan2(o.x-next.x,o.z-next.z)
-        stride(o,2,dt)
+        walkStride(o,x,z,dt)
       } else {
         const turn = Math.atan2(o.x-camera.x,o.z-camera.z)
         o.g.rotation.y = turn + Math.sin(clock*.38+i)*1.4

@@ -205,6 +205,8 @@ for(let i=0;i<120&&panel.tick;i++)panel.tick(.05)
 assert(panel.actions.length>=2)
 panel.close()
 assert(derbyArena,'A physical derby arena exists')
+const parkedRivals=[...derbyEntrants]
+const carCountBeforeDerby=cars.length
 openDerby()
 ride=talon
 place(talon,derbyArena.x,derbyArena.z)
@@ -212,6 +214,8 @@ talon.rigid.setTransform({x:talon.x,y:talon.z},0)
 talon.speed=0
 assert.equal(derbyAction(true),'Derby started')
 const lineup=[...derby.entrants]
+assert.deepEqual(lineup,parkedRivals,'the starter uses the cars already parked at the arena')
+assert.equal(cars.length,carCountBeforeDerby)
 const derbyTime=derby.remaining
 for(let i=0;i<44;i++)update(.1)
 assert(!derby.launch && derby.remaining===derbyTime)
@@ -221,8 +225,18 @@ assert(lineup.some((o,i)=>dist(o,derbyArena.starts[i])>1))
 const derbyCash=data.cash
 for(const o of lineup)o.damage=.95
 derbyTick(.05)
-assert(!derby && lineup.every(o=>!cars.includes(o)) && data.cash===derbyCash+520)
+assert(!derby && lineup.every(o=>cars.includes(o)&&!o.derbyTarget) && data.cash===derbyCash+520)
+assert(derbyNeedsReset,'the wrecks remain while the player is at the arena')
 ride=null
+place(hero,derbyArena.x,derbyArena.z)
+derbyTick(.05)
+assert(derbyNeedsReset && lineup.every(o=>o.damage>=.9),'the crew cannot reset wrecks in view')
+place(hero,derbyArena.x+120,derbyArena.z+120)
+snapFocus(hero.x,0,hero.z)
+follow(.1,hero)
+gameplayView.update(camera)
+derbyTick(.05)
+assert(!derbyNeedsReset && lineup.every((o,i)=>dist(o,derbyArena.starts[i])<.001&&!o.damage))
 enter(den)
 data.block.home=true
 host.altitude=room.userData.plan.height
@@ -380,12 +394,12 @@ assert.equal(saveSlots.activeKey(),storage)
 assert.equal(loadProgress().cash,4170)
 assert.equal(campaignSaves('chrome-triads-zero-day-1',localStorage).activeKey(),'chrome-triads-zero-day-1')
 assert(saveSlots.consumeLaunch())
-crewDeck()
-panel.actions.at(-2).onclick()
+pauseMenu()
+panel.actions.at(-1).onclick()
 assert(panel.innerHTML.includes('Return to Main Menu'))
 panel.actions.at(-1).onclick()
 assert.equal(reloads,2,'Back leaves the current session open')
-panel.actions.at(-2).onclick()
+panel.actions.at(-1).onclick()
 const setItem=localStorage.setItem
 localStorage.setItem=()=>{throw Error('Storage unavailable')}
 panel.actions[0].onclick()
@@ -509,6 +523,10 @@ process.argv.includes('--zero-day') ? `
  }
  function at(o){if(host===hero)placeCore(o.x,o.z);else place(host,o.x,o.z)}
  function link(o=goal()){
+   while(releasedBodies.has(o) && (o.fall || o.linkOffline>time)){
+     time+=.05
+     updateReleasedBodies(.05,player())
+   }
    energy=100
    hack()
    assert(scan&&scan.targets.includes(o),'cannot link '+o.name+' at '+dist(host,o)+' (sight '+lineClear(o)+', height '+level(host)+' to '+level(o)+', present '+jade.present(o)+', fall '+o.fall+', boarding '+!!boarding+', scan '+!!scan+')')
@@ -533,6 +551,8 @@ process.argv.includes('--zero-day') ? `
  panel.close()
  assert(action().includes('Loft'))
  const openingObjective=jade.goal()
+ const parkedVan=cars.find(c=>c.jadeGetaway)
+ assert(parkedVan?.jadeLocked && dist(parkedVan,jade.sites[0])<22,'the delivery van is parked before meeting the dock guards')
  move(host,-3.85,0)
  move(host,0,5.6)
  assert.equal(action(),'Lift to lobby')
@@ -559,15 +579,35 @@ process.argv.includes('--zero-day') ? `
  respawn()
  assert(dist(hero,jade.sites[0])<1)
  jade.market()
- panel.actions[0].onclick()
+ assert.equal(panel.className,'exchange')
+ assert.equal((panel.innerHTML.match(/exchange-row/g)||[]).length,4)
+ assert(panel.actions[1].disabled)
+ const beforeTrade=data.cash
  panel.actions[0].onclick()
  assert.equal(data.jade.stock[0],1)
+ assert(!panel.actions[1].disabled)
+ data.jade.bays[0]=[0,0,0,0]
+ panel.actions[8].onclick()
+ assert(panel.innerHTML.includes('Maintenance bay'))
+ assert(!panel.actions[0].disabled && panel.actions[1].disabled)
  panel.actions[0].onclick()
+ assert.equal(data.jade.bays[0][0],1)
+ assert(panel.actions[0].disabled && !panel.actions[1].disabled)
+ panel.actions[1].onclick()
+ assert.equal(data.jade.bays[0][0],0)
+ assert.equal(data.jade.stock[0],1)
+ delete data.jade.bays[0]
+ panel.actions.at(-1).onclick()
+ assert(panel.innerHTML.includes('Trade market'))
  panel.actions[1].onclick()
  assert.equal(data.jade.stock[0],0)
+ assert.equal(data.cash,beforeTrade)
  panel.close()
  attack(true);assert(attackTime<0)
  const dockWorker=jade.goal()
+ const checkpointGuards=[jade.crew.lotus,jade.crew.watch]
+ assert(checkpointGuards.every(guard=>jade.present(guard)))
+ checkpointGuards.forEach(guard=>{guard.inDoor=true})
  const oldSentry=[sentry.x,sentry.z], sentryAngle=sentry.g.rotation.y
  place(sentry,dockWorker.x,dockWorker.z+1)
  sentry.g.rotation.y=0
@@ -577,24 +617,49 @@ process.argv.includes('--zero-day') ? `
  sentry.g.rotation.y=0
  link()
  assert(heat>0&&possessionAlarmUntil>time)
+ checkpointGuards.forEach(guard=>{guard.inDoor=false})
  place(sentry,...oldSentry)
  sentry.g.rotation.y=sentryAngle
  heat=0
  check(1)
  assert(!film && !$('comms').hidden, 'the dock encounter keeps the street camera and plays live dialogue')
  assert(!jade.present(jade.crew.vane) && !jade.allowed(jade.crew.vane))
+ const guards=checkpointGuards
+ time+=.65
+ jade.tick(.05)
+ assert(guards.some(guard=>fights.fighters.has(guard)),'the campaign uses the shared real-time fighter AI')
+ for(const guard of guards){
+   const approach=Array.from({length:16},(_,i)=>({
+     x:guard.x+2.25*Math.sin(i*Math.PI/8),z:guard.z+2.25*Math.cos(i*Math.PI/8),
+   })).find(p=>clear(p.x,p.z,.48)&&unobstructed(p,guard,1.05)&&pathTo(host,p).length)
+   assert(approach,'the player can reach melee range of '+guard.name)
+   place(host,approach.x,approach.z)
+   host.g.rotation.y=Math.atan2(host.x-guard.x,host.z-guard.z)
+   aim=null
+   time+=1
+   attack(true)
+   assert(guard.defeated && guard.fall>0,'a real melee attack destroys '+guard.name)
+   assert(!jade.allowed(guard),'a wreck cannot be hijacked')
+   for(let i=0;i<80&&guard.fall;i++)advanceFall(guard,.025,move,props,fallContact)
+   const up=new T.Vector3(0,1,0).applyQuaternion(guard.g.quaternion)
+   assert(!guard.fall && up.y<.4,'the wreck stays down after knockback')
+ }
+ assert.equal(jade.enemies().length,0)
+ assert(guards.every(guard=>loadProgress().jade.defeated.includes(guard.jade)))
  const oldTalon={x:talon.x,z:talon.z},count=cars.length
- jade.eject();use();check(2)
+ const parkingSpot={x:parkedVan.x,z:parkedVan.z}
+ use();check(2)
+ assert(loadProgress().jade.log.includes('Broke the checkpoint.'),'clearing the guards opens the combat route')
+ jade.eject()
  assert(!film && data.jade.step===2)
- const van=cars.at(-1)
- assert(cars.length===count+1&&dist(van,hero)<17&&!pool.owns(van))
+ const van=parkedVan
+ assert(cars.length===count&&dist(van,parkingSpot)<.05&&!pool.owns(van),'opening the gate neither spawns nor moves the van')
  assert.equal(goal(),van)
  place(host,van.x+1.9,van.z)
  drive()
  assert(!ride && van.jadeLocked)
  use();pulse();check(3)
  assert(!pool.owns(talon)&&dist(oldTalon,talon)===0&&!van.jadeLocked)
- assert.equal(cars.at(-1),van,'hotwiring unlocks the existing vehicle')
  assert.equal(goal(),jade.crew.tweak)
  drive()
  assert(!ride && !boarding, 'hotwiring does not let the exposed Core drive')
@@ -644,7 +709,13 @@ process.argv.includes('--zero-day') ? `
  at(jade.sites[3]);link();check(10)
  assert(drivingRestriction(van).includes('cannot drive vehicles'))
  at(jade.sites[3]);link();check(11)
+ const securityKite=jade.crew.kite
+ const patrolPosition={x:securityKite.x,z:securityKite.z}
+ assert(jade.present(securityKite) && !jade.allowed(securityKite),'the Kite is already patrolling before the vault alarm')
+ const publicKiteHome={...machines.trio[2].home}
  use();check(12);assert.equal(rating(),5)
+ assert(jade.goal()===securityKite && dist(securityKite,patrolPosition)<2.3)
+ assert.deepEqual(machines.trio[2].home,publicKiteHome)
  assert(!film,'lockdown plays in the live mission space')
  link();check(13)
  jade.eject()
@@ -692,7 +763,8 @@ process.argv.includes('--zero-day') ? `
  assert($('inbox').textContent.includes('SCRAP-NET'))
  assert($('money').textContent.endsWith('ZŁOM'))
  jade.market()
- assert(panel.actions[0].textContent.includes('Płynne Złoto') && panel.actions[3].textContent.includes('Czysty Krzem'))
+ assert(panel.innerHTML.includes('Płynne Złoto') && panel.innerHTML.includes('Czysty Krzem'))
+ assert(panel.innerHTML.includes('Giełda towarów') && panel.innerHTML.includes('Cena'))
  panel.close()
  journal()
  assert(panel.innerHTML.includes('Odzyskane części korpusu'))
@@ -719,7 +791,44 @@ process.argv.includes('--zero-day') ? `
  $('respawn').disabled=false
  respawn()
  assert(!shutdown && host===hero && dist(hero,repair)<.01 && health===100)
- console.log('All six chapters, Polish subtitles, journal and trade, purge, Ghost Mode and legacy save isolation OK')
+ for(const officer of bots.filter(o=>o.role==='Officer'))officer.inDoor=true
+ for(const car of cars.filter(c=>c.type==='Patrol'))car.taken=true
+ const witness=robot(5,-184,'Officer')
+ const resident=robot(0,-184,'Resident')
+ const stepBodies=seconds=>{
+   for(let i=0;i<Math.round(seconds*20);i++){time+=.05;updateReleasedBodies(.05,player())}
+ }
+ takeControls(resident)
+ jade.eject()
+ placeCore(-3,-184)
+ stepBodies(1)
+ assert(resident.fall && heat===0,'a released host is unconscious before reacting')
+ stepBodies(2)
+ assert(!resident.fall && releasedBodies.get(resident)?.phase==='flee' && heat>0,'a nearby officer picks up the resident’s call')
+ endBodyReaction(resident)
+ heat=0
+ witness.inDoor=true
+ place(resident,0,-184)
+ takeControls(resident)
+ jade.eject()
+ placeCore(-3,-184)
+ stepBodies(3)
+ assert(releasedBodies.get(resident)?.phase==='flee' && heat===0,'a civilian flees if no officer is nearby')
+ endBodyReaction(resident)
+ witness.inDoor=false
+ place(resident,0,-184)
+ takeControls(resident)
+ jade.eject()
+ placeCore(-24,-184)
+ stepBodies(3)
+ assert(!releasedBodies.has(resident) && heat===0,'getting clear before the resident wakes avoids the report')
+ takeControls(witness)
+ const nextBody=robot(1,-184,'Resident')
+ takeControls(nextBody)
+ assert(witness.fall && host===nextBody,'switching directly also drops the former host')
+ stepBodies(3)
+ assert(releasedBodies.get(witness)?.phase==='attack' && heat>0,'the released officer retaliates after recovery')
+ console.log('All six chapters, Polish subtitles, trade, purge, released host recovery and legacy save isolation OK')
 }
 ` :
 process.argv.includes('--combat-gear') ? `
@@ -810,6 +919,10 @@ process.argv.includes('--combat-gear') ? `
     for(let i=0;i<60&&bolts.length;i++)combat(.04)
   }
   const cover=cars.find(c=>!c.flying&&!c.altitude&&!c.responding)
+  // Live traffic can cross the test corridor during the earlier scope-pan simulation.
+  for(const car of cars){
+    if(car!==cover && car.x>-19 && car.x<59 && Math.abs(car.z+186)<3)park(car,car.x,-205)
+  }
   park(cover,20,-186)
   distantShot()
   assert(!distant.fall&&cover.damage>0,'a parked car blocks a scoped shot')
@@ -1048,7 +1161,24 @@ import {walkway as testWalkway} from './exteriors.js'
     for(let i=0;i<60;i++)machines.control(shell,1/60,0,1,0,1,false,time)
     assert(!shell.air&&submerged(shell.x,shell.z),'robot keeps its water landing')
     for(let i=0;i<500;i++)machines.control(shell,1/60,0,1,0,1,false,time)
-    assert(shell.z>z+10,'robot clears the far bank')
+    if(shell.role==='Roller'){
+      assert(waterDepth(shell.x,shell.z)>=wadingLimit && shell.z<z+9.5,'wheeled shell stalls in deep water')
+      assert(!machines.launch(shell),'a flooded Roller cannot jump out of deep water')
+      const previousHost=host
+      host=shell
+      const previousHull=shellHealth
+      chassisWaterContact(.1)
+      assert(floodedChassis?.actor===shell && shellHealth===previousHull,'flooding has a warning period')
+      chassisWaterContact(2.6)
+      assert(shellHealth<=0 && lastHit.cause==='Chassis shorted in deep water')
+      shellHealth=previousHull
+      Object.assign(shell,{x:39,z:z-9.75,yaw:Math.PI,vx:0,vz:0})
+      for(let i=0;i<24;i++)machines.control(shell,1/60,0,1,0,1,false,time)
+      assert(inWater(shell)&&waterDepth(shell.x,shell.z)<wadingLimit,'Roller can enter the shallows from land')
+      chassisWaterContact(3)
+      assert(!floodedChassis&&shellHealth===previousHull,'shallows do not damage a Roller')
+      host=previousHost
+    }else assert(shell.z>z+10,'swimming shell clears the far bank')
     Object.assign(shell,{x:b.x,z:b.z,altitude:3.1,air:{vx:0,vz:0,vy:-2},vx:0,vz:0})
     for(let i=0;i<15;i++)machines.control(shell,1/60,0,0,0,1,false,time)
     assert.equal(shell.footing,b)
@@ -1130,9 +1260,10 @@ process.argv.includes('--field') ? `
   const grid=accept(0)
   action(true)
   assert.equal(grid.side,0)
+  let arrived=false
   for(let i=0;i<1000&&fieldJobs.current();i++){
     const e=grid.enemies[0]
-    if(e){
+    if(e && !e.arrival){
       host.g.rotation.y=Math.atan2(host.x-e.x,host.z-e.z)
       attack(false)
     }
@@ -1140,8 +1271,13 @@ process.argv.includes('--field') ? `
     energy=Math.min(100,energy+.2)
     time+=.05
     fieldJobs.tick(.05)
+    if(!arrived && grid.enemies.length){
+      const e=grid.enemies[0]
+      assert(e.arrival && dist(e,grid.bot)>30 && e.g.position.y>20,'the first attacker flies in high from outside the defense area')
+      arrived=true
+    }
   }
-  assert.equal(grid.n,12)
+  assert(arrived && grid.n===12)
   assert.equal(grid.hp,4)
   assert(data.fieldJobs.includes('grid'))
   key('KeyR')
@@ -1158,11 +1294,15 @@ process.argv.includes('--field') ? `
   assert(data.fieldJobs.includes('glass'))
   key('KeyR')
   const count=props.length
+  const supply=props.filter(o=>o.pontoon)
+  assert.equal(supply.length,3)
   let span=accept(2)
-  assert.equal(props.length,count+3)
+  assert.equal(props.length,count)
+  assert.deepEqual(span.crates,supply,'the bridge supplies were already at the bank')
   fieldJobs.stop()
   assert.equal(props.length,count)
   span=accept(2)
+  assert.deepEqual(span.crates,supply,'abandoning does not remove or move the supplies')
   const p=span.target
   place(hero,p.x,p.z)
   assert(!fieldJobs.supports(p.x,p.z+12))
@@ -1181,7 +1321,7 @@ process.argv.includes('--field') ? `
   navigate(hero,span.pin)
   assert(directions.some(o=>fieldJobs.supports(o.x,o.z)))
   assert(!pathTo(hero,span.pin,true).some(o=>fieldJobs.supports(o.x,o.z)))
-  assert.equal(props.length,count)
+  assert.equal(props.length,count-3)
   for(let i=0;i<120;i++){move(hero,0,.2);fieldJobs.tick(.04)}
   assert(data.fieldJobs.includes('span'))
   assert(fieldJobs.supports(p.x,p.z+12))
@@ -1493,8 +1633,13 @@ process.argv.includes('--field') ? `
   const state=fights.fighters.get(officer)
   assert($('hurt-report').textContent.includes('Police • Bolt'))
   assert.equal(state.shelter?.block,crate,'the officer reserves nearby cover after firing')
-  for(let i=0;i<17;i++){time+=.025;police(.025,other)}
-  assert(dist(officer,state.shelter)<.5,'officer moves behind crate')
+  let reachedCover=false
+  for(let i=0;i<17;i++){
+    time+=.025
+    police(.025,other)
+    if(state.shelter && dist(officer,state.shelter)<.3)reachedCover=true
+  }
+  assert(reachedCover,'officer moves behind crate before stepping out to peek')
   assert(shellHealth===65 && !$('body-tag').hidden && !$('hurt-report').hidden)
   damageHull(70,'Collision')
   update(.01)
@@ -2545,7 +2690,7 @@ for (const [open,layout] of [[crewDeck,'crew'],[quests,'board'],[journal,'journa
   panel.close()
 }
 crewDeck()
-assert.equal(panel.actions.length,9)
+assert.equal(panel.actions.length,8)
 panel.actions[5].onclick()
 assert(panel.innerHTML.includes('The Block') && panel.menuParent)
 panel.actions[1].onclick()
@@ -2557,15 +2702,37 @@ assert(!panel.open)
 crewDeck()
 panel.actions[2].onclick()
 assert(panel.menuParent && panel.actions.length<=7)
-window.handlers.keydown({code:'Escape',preventDefault(){}})
-assert(panel.open && panel.className==='crew' && !panel.menuParent)
+const menuKey=code=>window.handlers.keydown({code,preventDefault(){}})
+menuKey('Escape')
+assert(panel.open && panel.className==='pause')
+panel.actions.at(-1).onclick()
+assert(panel.innerHTML.includes('Return to Main Menu'))
+menuKey('Escape')
+assert(panel.className==='pause')
+panel.actions[1].onclick()
+assert(panel.systemMenu && panel.className==='settings')
+menuKey('Escape')
+assert(panel.className==='pause')
+menuKey('Tab')
+assert(panel.open && panel.className==='crew')
+assert(!panel.systemMenu)
+panel.actions[2].onclick()
+assert(panel.menuParent)
+menuKey('Tab')
+assert(!panel.open,'Tab closes a menu from a nested page')
+menuKey('Escape')
+assert(panel.open && panel.className==='pause')
+menuKey('Escape')
+assert(!panel.open,'Esc resumes from the pause menu')
+menuKey('KeyM')
+assert(panel.open && panel.className==='atlas')
 panel.close()
 settings()
 assert.equal(panel.actions.length,4)
 panel.actions[0].onclick()
 assert(panel.menuParent && panel.actions.length===6)
 panel.actions.at(-1).onclick()
-assert(panel.open && panel.className==='settings' && !panel.menuParent)
+assert(panel.open && panel.className==='settings' && panel.menuParent===pauseMenu)
 panel.close()
 cityMap()
 assert(panel.actions.length<=7)
@@ -2839,8 +3006,15 @@ console.log('Street clinics, real weight, backup power, permanent choices, emerg
  for(const o of [...cars,...props])if(o!==talon && o!==crate)o.rigid.setActive(false)
  park(crate,r.x-1.6,r.z)
  place(hero,r.x+.4,r.z)
+ sampleStreet(hero)
+ const contact=music.contact, liftCues=[]
+ music.contact=(kind,...args)=>{if(kind.startsWith('lift-'))liftCues.push(kind);return contact(kind,...args)}
  key('KeyE')
  advance(40)
+ sampleStreet(hero)
+ assert.equal(soundScene.motors[3]?.type,'lift')
+ assert(soundScene.motors[3].strength>.08 && liftCues.includes('lift-start'))
+ music.contact=contact
  assert(level(crate)>1 && level(crate)===level(hero))
  key('KeyD');advance(5);keys.clear()
  assert(dist(hero,r)>.4 && level(hero)===r.cab.position.y)
@@ -3394,9 +3568,13 @@ assert(!warden.warning.visible&&!response.active.length&&!a.active&&!b.active)
 place(hero,0,320)
 follow(1,hero)
 gameplayView.update(camera)
-time+=2
-tick(0,1)
-assert(response.fleet.every(c=>c===stolen ? !c.step : c.step && c.path.length))
+const settled=c=>c===stolen||c.damage>=.88 ? !c.step&&!c.responding : c.step&&c.path?.length
+for(let i=0;i<160&&!response.fleet.every(settled);i++){
+ time+=.05
+ simulate(.05,ride,hero,0,0,false)
+ police(.05,hero)
+}
+assert(response.fleet.every(settled),'roadworthy cruisers rejoin traffic while stolen and wrecked units stand down')
 heat=45
 time+=3
 airPatrol(.02,hero)
@@ -3418,6 +3596,27 @@ for(let i=0;i<80;i++){
   police(.05,hero)
 }
 assert(heat>0 && response.active.length===1,'ordinary report survives mobilization')
+const dispatched=response.active[0]
+fights.start(hero,time)
+const enemies=[...fights.gang]
+assert(enemies.length)
+const entryHeat=heat
+enter(den)
+const hull=health
+for(let i=0;i<120;i++){
+  time+=.05
+  police(.05,hero)
+}
+assert.equal(heat,entryHeat,'entering a separate interior does not clear Heat')
+assert.equal(health,hull,'outdoor attackers cannot hit the player through the transition')
+assert(response.active.includes(dispatched),'the original patrol keeps the call')
+assert.deepEqual(fights.gang,enemies,'the same enemies wait outside')
+assert(policeStatus().includes('covering the exit'))
+exit()
+const door=streetExit(den)
+assert.equal(dist(hero,door),0)
+police(.05,hero)
+assert(response.active.includes(dispatched),'exiting resumes the existing police pursuit')
 heat=0
 police(.05,hero)
 assert(!response.active.length && !policeStatus())
@@ -3506,14 +3705,20 @@ assert($('impact-cause').textContent.includes('Vehicle collision'))
 for(let i=0;i<30;i++)frame(previous+50)
 respawn()
 assert(!shutdown&&health===100&&!ride)
+ride=raceTaxi
+ride.damage=.25
+damageHull(100,'Police • Bolt')
+showShutdown()
+assert(!ride.exploded && ride.damage===.25 && $('impact-label').textContent==='Driver lost',
+  'losing the driver to gunfire leaves the usable car intact')
 console.log('Lethal traffic hit, shielding, freeze, fee cap, lost job, keyboard lockout, Polish, vehicle recovery and crash effects OK')
 `
   : process.argv.includes('--yard')
   ? `
 begin(true)
 const key=code=>window.handlers.keydown({code,preventDefault(){}})
-const [crane,drill,tow,dozer,serviceVan,hopper,excavator]=yard.fleet
-assert.equal(yard.fleet.length,7)
+const [crane,drill,tow,dozer,serviceVan,hopper,excavator,foam,mudskipper]=yard.fleet
+assert.equal(yard.fleet.length,9)
 function park(c,x,z){
  c.rigid.setTransform({x,y:z},0)
  c.rigid.setLinearVelocity({x:0,y:0})
@@ -3537,7 +3742,11 @@ function rigFrames(n){
 }
 for(const c of yard.fleet)assert(clear(c.x,c.z,2.7),c.type)
 for(const s of yard.ore)assert(clear(s.x,s.z,2.6)&&pathTo(hero,s,true).length,s.name)
+const contact=music.contact, doors=[]
+music.contact=(kind,...args)=>{if(kind.startsWith('cab-'))doors.push(kind);return contact(kind,...args)}
 boardRig(crane)
+assert.deepEqual(doors,['cab-open','cab-close'])
+music.contact=contact
 key('KeyG')
 const load=crane.load
 assert(load && !load.rigid.isActive(),$('message').textContent)
@@ -3632,7 +3841,56 @@ key('KeyF');assert(ride===hopper)
 rigFrames(45)
 assert(!hopper.hop && !hopper.altitude)
 exitRig()
-data.cash=12000
+boardRig(foam)
+park(foam,0,-184)
+park(raceTaxi,0,-175)
+emergencies.ignite(raceTaxi,false,false,'Test fire')
+assert(raceTaxi.burning)
+key('KeyG')
+assert(raceTaxi.burning && !foam.ready,'the cannon requires the target in front')
+foam.angle=Math.PI
+key('KeyG')
+assert(!raceTaxi.burning && foam.ready,'foam extinguishes the actual vehicle fire')
+exitRig()
+boardRig(mudskipper)
+key('KeyG')
+assert(mudskipper.pontoons)
+keys.add('KeyW')
+for(let i=0;i<320 && !submerged(mudskipper.x,mudskipper.z);i++)update(1/60)
+assert(submerged(mudskipper.x,mudskipper.z),'amphibious rig enters the canal under its own power')
+rigFrames(75)
+assert(!mudskipper.immersion && !mudskipper.altitude)
+mudskipper.ready=0
+key('KeyG')
+assert(mudskipper.pontoons,'pontoons cannot retract on water')
+const crossed=()=>mudskipper.z<canalCenter(mudskipper.x)-9.5 && !waterDepth(mudskipper.x,mudskipper.z)
+for(let i=0;i<500 && !crossed();i++)update(1/60)
+keys.clear()
+assert(crossed(),'amphibious rig drives out on the opposite bank')
+key('KeyG')
+assert(!mudskipper.pontoons)
+exitRig()
+const signalTech=bots.find(o=>o.role==='Signal tech')
+const salvageTech=bots.find(o=>o.role==='Salvage tech')
+assert(signalTech && salvageTech && targetLevel(signalTech)===2 && targetLevel(salvageTech)===3)
+host=signalTech
+place(host,0,-180)
+host.g.rotation.y=0
+energy=100
+key('KeyG')
+assert(lure.until>time && lure.z<host.z && energy===75)
+host=salvageTech
+place(host,0,-180)
+host.g.rotation.y=0
+skillReady=0
+crate.rigid.setActive(true)
+crate.rigid.setTransform({x:0,y:-186},0)
+crate.rigid.setLinearVelocity({x:0,y:0})
+place(crate,0,-186)
+key('KeyG')
+assert(crate.rigid.getLinearVelocity().y>0 && energy===50)
+host=hero
+data.cash=24000
 for(const [i,c] of yard.fleet.entries()){
  place(hero,0,-184)
  key('KeyY')
@@ -3650,7 +3908,8 @@ for(const [i,c] of yard.fleet.entries()){
  exitRig()
  park(c,420+i*8,80)
 }
-console.log('Seven rig deliveries, crane lift/drop, excavator scoop/lift/dump, adjustable dozer blade, mining, winch, repairs, jump and race lock OK')
+assert(registrations(loadProgress().vehicles).includes('foam') && registrations(loadProgress().vehicles).includes('amphibious'))
+console.log('Work rig deliveries, cargo tools, foam cannon, amphibious crossing, specialist skills and race lock OK')
 `
   : process.argv.includes('--flight')
   ? `
@@ -4223,6 +4482,8 @@ import { topple, shatter } from './destruction.js'
         assert.equal(level(hero),line.height)
         assert(Math.abs(line.train.position.x+15-hero.x)<.01)
         assert(hero.g.visible && line.aisle.visible)
+        sampleStreet(hero)
+        assert(soundScene.motors[2]?.type==='rail' && soundScene.motors[2].side===0)
         window.handlers.keydown({code:'KeyD',preventDefault(){}})
       }
       if(railTrip && i===72){
@@ -4398,8 +4659,12 @@ import { topple, shatter } from './destruction.js'
   fights.start(hero,time)
   assert.equal(fights.gang.length,2)
   const pair=[...fights.gang]
-  stepFight(80)
-  assert(pair.some(o=>fights.fighters.get(o).attack || fights.fighters.get(o).recovery))
+  let gangAttacked=false
+  for(let i=0;i<80;i++){
+    stepFight(1)
+    if(pair.some(o=>fights.fighters.get(o).attack || fights.fighters.get(o).recovery))gangAttacked=true
+  }
+  assert(gangAttacked)
   for(const enemy of pair){
     knock(enemy,1,0)
     assert.equal(enemy.resolve,1)
@@ -4415,7 +4680,36 @@ import { topple, shatter } from './destruction.js'
   fights.recruit(member)
   fights.finish()
   assert(bots.includes(member) && !member.gang && !fights.fighters.has(member))
-  console.log('Punch windup, dodge, recoil, jumping, cover, interrupt, rival fight and cleanup OK')
+  const marksman=robot(0,-192,'Officer'),partner=robot(-3,-192,'Officer')
+  const tactical={dt:.025,p:hero,jump:0,ride:null,campaign:true,side:1}
+  place(hero,0,-184)
+  place(crate,0,-188)
+  time+=1
+  fights.engage(marksman,hero,{...tactical,time})
+  const marksmanState=fights.fighters.get(marksman)
+  assert(!marksmanState.attack && marksmanState.flank && marksman.x>.03,'an obstructed gunner moves to a clear angle')
+  place(crate,...old)
+  place(marksman,0,-192)
+  fights.cancel(marksman)
+  time+=1
+  fights.engage(marksman,hero,{...tactical,time})
+  fights.engage(partner,hero,{...tactical,time})
+  assert(marksmanState.attack?.duration<normalAim && !fights.fighters.get(partner).attack)
+  time+=.21
+  place(hero,.9,-184)
+  fights.engage(partner,hero,{...tactical,time})
+  assert(fights.fighters.get(partner).attack && marksmanState.attack,'squad members stagger their fire without waiting a whole attack cycle')
+  fights.cancel(partner)
+  place(hero,0,-184)
+  time+=1
+  fights.engage(partner,hero,{...tactical,time})
+  fights.cancel(partner)
+  time+=.05
+  place(hero,.25,-184)
+  fights.engage(partner,hero,{...tactical,time})
+  const leadShot=fights.fighters.get(partner).attack
+  assert(leadShot.dx*leadShot.distance>hero.x-partner.x+.2,'a moving target is led before the shot commits')
+  console.log('Punch windup, dodge, recoil, jumping, cover, interrupts, flanking, staggered fire and target leading OK')
 }
 `
   : process.argv.includes('--chases')
@@ -5073,14 +5367,14 @@ import { damageStep, shatter } from './destruction.js'
 begin(true)
 ride=talon
 for(const c of [...cars,...props])if(c!==ride)c.rigid.setActive(false)
-function driveInto(x,z,dx,dz,speed,frames){
+function driveInto(x,z,dx,dz,speed,frames,closed=true,damage=0){
  const start={x:x-dx*3,y:z-dz*3}
  ride.rigid.setTransform(start,Math.atan2(dx,-dz))
  ride.rigid.setAngularVelocity(0)
  ride.rigid.setLinearVelocity({x:dx*speed,y:dz*speed})
  ride.deck=undefined
- ride.damage=0
- for(let i=0;i<frames;i++)simulate(1/60,ride,host,0,0,false,true)
+ ride.damage=damage
+ for(let i=0;i<frames;i++)simulate(1/60,ride,host,0,0,false,closed)
 }
 const pole=poles.find(p=>Math.abs(p.x)<190 && Math.abs(p.z)<75 && !cars.some(c=>dist(c,p)<4) &&
  clear(p.x,p.z-3,2.75) && clear(p.x,p.z+3,2.75))
@@ -5100,8 +5394,12 @@ const front=fronts.find(f=>f.block.x===-21.76 && f.dz===1)
 const index=front.facade.geometry.index.array
 const before=index.slice(), intact=front.facade.children.length
 const missing=p=>index.subarray(p.start,p.end).every(i=>!i)
+const beforeBump=health
+driveInto(front.x+4,front.z,0,-1,4,36)
+assert(ride.damage<.06 && health===beforeBump && !ride.overheat,'parking-speed contact leaves the driver and engine intact')
 driveInto(front.x+4,front.z,0,-1,23,18)
 assert(front.panes.some(missing),'no shattered glass')
+assert(ride.damage>.12 && ride.damage<=.35,'one severe crash dents the body without destroying it')
 assert(!ride.overheat,'no pending ignition after closed-course collision')
 assert(front.facade.children.length>intact)
 assert(!front.panes.filter(missing).some(p=>p.u<0))
@@ -5115,6 +5413,10 @@ for(let i=0;i<3800;i++)damageStep(1/60,{x:410,z:410},ride.rigid.getWorld())
 assert(!pole.fall && pole.glow.visible && pole.arm.visible)
 assert.deepEqual(index,before)
 assert.equal(front.facade.children.length,intact)
+driveInto(front.x+4,front.z,0,-1,30,18,false,.8)
+assert(ride.overheat && ride.damage>=.88,'a severe hit can still ignite a battered engine')
+emergencies.tick(time,.05,ride,ride,false,false,false)
+assert(ride.burning && ride.fireCall?.fuse>6 && health>0,'a critical engine fire gives the driver time to get out')
 console.log(poles.length+' streetlights and '+fronts.length+' facades • soft contact, breakaway, momentum, bounce, glass, rotated facades, cleanup OK')
 `
   : process.argv.includes('--climb')
@@ -5270,13 +5572,23 @@ begin(true)
 // individual cars so recycling distant traffic cannot count as passing.
 place(hero,27,83)
 const fleet=cars.filter(c=>c.step)
-const attempting=new Set(), through=new Set()
+const attempting=new Map(), through=new Set()
 for(let frame=0;frame<2700;frame++){
   simulate(1/60,null,hero,0,0,false)
   for(const car of fleet){
-    if(car.pass?.blocker===hero)attempting.add(car)
-    if(attempting.has(car) && !car.pass && dist(car,hero)>12 && dist(car,hero)<14 && !car.damage)
-      through.add(car)
+    if(through.has(car))continue
+    const attempt=attempting.get(car)
+    if(car.pass?.blocker===hero && !attempt)
+      attempting.set(car,{...car.pass,x:car.x,z:car.z})
+    if(!attempt)continue
+    if(dist(car,attempt)>2 || car.damage){
+      attempting.delete(car)
+      continue
+    }
+    attempt.x=car.x
+    attempt.z=car.z
+    const ahead=(car.x-hero.x)*attempt.dx+(car.z-hero.z)*attempt.dz
+    if(!car.pass && ahead>9)through.add(car)
   }
 }
 const nearby=fleet.filter(c=>dist(c,hero)<50)
@@ -5292,7 +5604,7 @@ import {startPass,guardPass} from './passing.js'
 begin(true)
 const steering=footTraffic()
 const walker={x:-3,z:-184,g:true}, detourGoal={x:5,z:-184}
-const boxes=[-2.6,-1.3,0,1.3,2.6].map(z=>({x:0,z:-184+z,rigid:{getLinearVelocity:()=>({x:0,y:0})}}))
+const boxes=[-2.6,-1.3,0,1.3,2.6].map(z=>({x:0,z:-184+z,rigid:{isActive:()=>true,getLinearVelocity:()=>({x:0,y:0})}}))
 let side=0,gap=Infinity
 for(let n=0;n<240 && dist(walker,detourGoal)>.2;n++){
   steering.observe(n*.05,.05,walker,walker,null,[walker],[],boxes,[])
@@ -5382,6 +5694,21 @@ for(let i=1;i<125;i++){
  assert(dist(a,stationary)>.9)
 }
 assert(dist(a,east)<.25)
+const boxed={x:0,z:-184,g:true}
+const crowd=Array.from({length:8},(_,i)=>({
+  x:boxed.x+1.04*Math.cos(i*Math.PI/4),z:boxed.z+1.04*Math.sin(i*Math.PI/4),g:true,
+}))
+for(let i=1;i<=35;i++){
+  steering.observe(9+i*.05,.05,boxed,boxed,null,[boxed,...crowd],[],[],[])
+  approach(boxed,east)
+}
+assert.equal(boxed.x,0,'a boxed-in resident waits without stepping into the crowd')
+assert.equal(boxed.z,-184)
+for(let i=1;i<=55;i++){
+  steering.observe(11+i*.05,.05,boxed,boxed,null,[boxed,...crowd.slice(2,7)],[],[],[])
+  approach(boxed,east)
+}
+assert(dist(boxed,east)<.25,'the resident recovers after a gap opens')
 // A bystander reports an injury and another resident changes plans during an outage.
 streamCrowd(hero,host)
 const residents=bots.filter(o=>o.ambient&&o.g&&o.role==='Resident')
@@ -5493,7 +5820,8 @@ assert(passer.fear>time)
 place(hero,-1,11)
 const ai=cars.filter(c=>c.step)
 const observed=new Map()
-const completed=s=>['pulling','exiting','walking','shopping','returning','entering','waiting','merging','moving'].every(state=>s.includes(state))
+const completed=s=>(s.includes('shopping')||s.includes('working')) &&
+ ['pulling','exiting','walking','returning','entering','waiting','merging','moving'].every(state=>s.includes(state))
 for(let i=0;i<1800;i++){
  update(.05)
  for(const c of ai){
@@ -5503,7 +5831,7 @@ for(let i=0;i<1800;i++){
   const state=c.visit?.state||'moving'
   if(sequence.at(-1)!==state){
     sequence.push(state)
-    if(state==='shopping')assert(dist(c.visit.person,c.visit.shop)<1.9)
+    if(state==='shopping'||state==='working')assert(dist(c.visit.person,c.visit.shop)<1.9)
   }
  }
  if([...observed.values()].some(completed))break
@@ -6052,7 +6380,7 @@ ride.z=airStart.z
 ride.altitude=0
 gates()
 assert.equal(job.index,0)
-ride.altitude=ride.height
+ride.altitude=level(airStart)
 gates()
 assert.equal(job.index,1)
 job.limit=.01

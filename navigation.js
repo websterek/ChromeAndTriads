@@ -164,5 +164,5 @@ export function chasePoint(cop, p, time) {
   }
   while (cop.route.length && Math.hypot(cop.x - cop.route[0].x, cop.z - cop.route[0].z) < 1.1)
     cop.route.shift()
-  return cop.route[0] || p
+  return cop.route[0] || cop
 }

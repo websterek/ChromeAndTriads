@@ -316,8 +316,8 @@ export function emergencyService({ life, data, tip, earn, tone, alarm, damage, e
       flight(c, dt, p)
     }
   }
-  function help(p, range, run, free = false) {
-    const c = [...fires].find((o) => dist(o, p) < range && lineOpen(o, p, 0.1))
+  function help(p, range, run, free = false, accept = () => true) {
+    const c = [...fires].find((o) => dist(o, p) < range && accept(o) && lineOpen(o, p, 0.1))
     if (!c || level(p) > 1) return ''
     if (run) {
       if (!free && energy() < 20) tip('Need 20 link or an Engineer')

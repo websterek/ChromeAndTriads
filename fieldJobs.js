@@ -90,6 +90,7 @@ function pad(root,p,size,color){
 }
 const bank={x:39,z:canal(39)-12}
 const exit={x:39,z:canal(39)+12}
+const spanStorage=[-3,0,3].map(offset=>({x:bank.x+offset,z:bank.z-4}))
 const makeDeck=()=>Array.from({length:3},(_,i)=>{
   const g=group(scene,39,0,canal(39)+(i-1)*7)
   box(g,0,-.18,0,3.8,.52,7,ink)
@@ -115,12 +116,27 @@ export function createFieldJobs(data,api){
   const entrance=railLinks.find(o=>o.station===canalLine?.stops[2])
   const completed=data.fieldJobs
   let root,run,sentry,deck
+  let spanPlaced=0, restock=false
+  const pontoons=[]
   const restored=()=>completed.includes('span')
   function showDeck(n){
     if(n)deck??=makeDeck()
     deck?.forEach((g,i)=>g.visible=i<n)
   }
   showDeck(restored()?3:0)
+  function stockSpan(){
+    for(const point of spanStorage){
+      streetCargo(point.x,point.z,'Pontoon',0)
+      const crate=props.at(-1)
+      crate.pontoon=true
+      attachBody(crate)
+      vehiclesAndCargo.push(crate)
+      pontoons.push(crate)
+    }
+    restock=false
+    spanPlaced=0
+  }
+  stockSpan()
   function removeCrate(o){
     tether.release(o)
     forgetCargo(o)
@@ -131,8 +147,7 @@ export function createFieldJobs(data,api){
   }
   function stop(){
     if(!run)return
-    for(const o of run.crates||[])removeCrate(o)
-    showDeck(restored()?3:0)
+    showDeck(restored()?3:spanPlaced)
     root.clear()
     api.unpin(run.pin)
     run=null
@@ -143,6 +158,7 @@ export function createFieldJobs(data,api){
       completed.push(id)
       data.rep+=2
     }
+    if(id==='span')restock=true
     stop()
     earn(pay)
     const story=stories[id]
@@ -170,6 +186,7 @@ export function createFieldJobs(data,api){
     const bot={grid:tower,glass:apartment,echo:kite,rail:entrance,lift:roller}[id]
     if(id!=='span'&&!bot)return tip('No signal from the assigned machine')
     if(id==='grid'&&api.dark(bot))return tip('Restore grid power before defending the clinic')
+    if(id==='span'&&restock)return tip('The dock crew is restocking pontoons • Come back shortly')
     root??=group(scene)
     run={contract,id,title,pay,bot,pin:{field:true,name:title},n:0,t:0,progress:0,hint:'Follow the gold marker',enemies:[]}
     const r=run
@@ -192,17 +209,10 @@ export function createFieldJobs(data,api){
       })
     }
     if(id==='span'){
-      r.crates=[]
+      r.crates=pontoons
+      r.n=spanPlaced
       pad(root,bank,1.42,amber)
       pad(root,exit,1.2,mint)
-      for(const offset of [-3,0,3]){
-        streetCargo(bank.x+offset,bank.z-4,'Pontoon',0)
-        const o=props.at(-1)
-        o.pontoon=true
-        attachBody(o)
-        vehiclesAndCargo.push(o)
-        r.crates.push(o)
-      }
     }
     if(id==='echo'){
       r.signal=group(root)
@@ -264,11 +274,20 @@ export function createFieldJobs(data,api){
   }
   function spawn(r){
     const a=([2,8,15,20,5,17,0,12,22,6,13,18][r.n]+r.wave*2)*Math.PI/12
-    const g=group(root,r.bot.x+10*Math.sin(a),2.65,r.bot.z+10*Math.cos(a))
+    const point=distance=>({x:r.bot.x+distance*Math.sin(a),z:r.bot.z+distance*Math.cos(a)})
+    const entry=point(10)
+    let distance=34,start=point(distance)
+    const high=25
+    while(distance<98&&api.visible(start,high,3)){
+      distance+=8
+      start=point(distance)
+    }
+    const g=group(root,start.x,high,start.z)
     box(g,0,0,0,1.12,.8,1.12,ink)
     box(g,0,.41,0,.67,.2,.67,red)
     for(const s of [-1,1])box(g,.78*s,0,0,.54,.24,.85,amber)
-    r.enemies.push({g,x:g.position.x,z:g.position.z})
+    g.rotation.y=Math.atan2(start.x-r.bot.x,start.z-r.bot.z)
+    r.enemies.push({g,...start,arrival:{start,entry,t:0,duration:Math.max(2.4,(distance-10)/22),high}})
     r.n++
     r.next=2.3-r.wave*.36
   }
@@ -289,6 +308,18 @@ export function createFieldJobs(data,api){
     const last=[0,3,7,12][r.wave]
     if(r.n<last&&r.next<=0)spawn(r)
     for(const e of [...r.enemies]){
+      if(e.arrival){
+        const {start,entry,high,duration}=e.arrival
+        e.arrival.t+=dt
+        const progress=Math.min(1,e.arrival.t/duration)
+        const travel=T.MathUtils.smoothstep(progress,0,1)
+        const descent=T.MathUtils.smoothstep(progress,.42,1)
+        e.x=T.MathUtils.lerp(start.x,entry.x,travel)
+        e.z=T.MathUtils.lerp(start.z,entry.z,travel)
+        e.g.position.set(e.x,T.MathUtils.lerp(high,2.65,descent),e.z)
+        if(progress===1)e.arrival=null
+        continue
+      }
       const d=dist(e,r.bot)
       const k=dt*(1.15+.28*r.wave)/d
       e.x+=(r.bot.x-e.x)*k
@@ -319,8 +350,11 @@ export function createFieldJobs(data,api){
       api.say('Wave '+r.wave+' incoming. Watch the opposite flank.')
     }
     const preparing=!r.enemies.length&&r.n<last&&r.next>0
+    const approaching=r.enemies.length>0&&r.enemies.every(e=>e.arrival)
     const status=preparing?'Wave '+r.wave+' in '+Math.ceil(r.next)+'s':'Wave '+r.wave+'/3'
-    target(r,r.bot,status+' • Grid '+r.hp+'/4 • '+(preparing?'E to position sentry':'Click drones • E '+(r.side<0?'deploy':'swap')+' sentry'))
+    const controls=preparing?'E to position sentry':approaching?'Drones approaching • Hold fire until in range':
+      'Click drones • E '+(r.side<0?'deploy':'swap')+' sentry'
+    target(r,r.bot,status+' • Grid '+r.hp+'/4 • '+controls)
   }
   function listen(r,dt,host,held){
     const p=r.windows[r.n]
@@ -349,6 +383,7 @@ export function createFieldJobs(data,api){
       removeCrate(o)
       r.crates.splice(r.crates.indexOf(o),1)
       r.n++
+      spanPlaced=r.n
       showDeck(restored()?3:r.n)
       fx.burst(bank,.6,mint)
       api.impact()
@@ -441,6 +476,8 @@ export function createFieldJobs(data,api){
     target(r,r.bot,ride?'F exit at the marker':host.machine?'R to release':'E link the marked Roller')
   }
   function tick(dt){
+    if(restock && dist(api.state().host,bank)>55 && spanStorage.every(p=>!api.visible(p,.7,2) &&
+      !props.some(o=>dist(o,p)<1.9)&&!api.cars.some(c=>dist(c,p)<2.8)))stockSpan()
     if(!run)return
     const r=run,{host,ride,inside,grounded,held,busy,jump}=api.state()
     if(busy)return fail('Contract interrupted')
@@ -464,7 +501,7 @@ export function createFieldJobs(data,api){
     if(r.id==='echo')chase(r,dt,host)
     if(r.id==='rail')evacuation(r,dt,host)
   }
-  const crossing=()=>restored()||(run?.id==='span'&&run.n===3)
+  const crossing=()=>restored()||spanPlaced===3
   const supports=(x,z)=>crossing()&&onSpan(x,z)&&clear(x,z,.48,true)
   return {open,stop,tick,action,hit,current:()=>run,supports,
     crossing:()=>crossing()?supports:null,

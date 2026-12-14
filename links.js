@@ -2,8 +2,8 @@
 // before the three consecutive relay handoffs.
 const tiers = [
   [0, 'Resident', 'Scout'],
-  [2, 'Courier', 'Medic', 'Elevator', 'Solar tree'],
-  [4, 'Engineer', 'Roller', 'Recycler', 'Parcel trike', 'Road beacon', 'Skyrail train', 'Bascule bridge'],
+  [2, 'Courier', 'Medic', 'Signal tech', 'Elevator', 'Solar tree'],
+  [4, 'Engineer', 'Salvage tech', 'Roller', 'Recycler', 'Parcel trike', 'Road beacon', 'Skyrail train', 'Bascule bridge'],
   [8, 'Officer', 'Weaver', 'Pulse turret', 'Jukebox', 'Jet fan'],
   [10, 'Kite', 'Patrol officer'],
 ]

@@ -1,7 +1,8 @@
-import * as T from 'three'
 import {scene,robot,dist,bots,cars} from './world.js'
 import {clear} from './layout.js'
-import {language} from './locale.js'
+import {language,tr} from './locale.js'
+import {icon} from './menus.js'
+import {settleWreck} from './reactions.js'
 import {ghostDrive,decorate,jadeFilm,setPieces} from './jadeScenes.js'
 
 export const chapters=['Cold Start in the Slag Heaps','The Jade Piston’s Garage','Heavy Metal in the Rust Belt','The Precinct 4 Heist','High Stakes at the Neon Pagoda','Assault on the Crimson Spire','New Kowloon-7 Rebooted']
@@ -38,7 +39,7 @@ const actors={
   tweak:['Tweak','Engineer',1,2],
 }
 const presence={
-  tweak:[3,4,16],dig:[0,1,2,3],lotus:[1,2],watch:[1,2,3],
+  tweak:[3,4,16],dig:[0,1,2,3],lotus:[0,1,2],watch:[0,1,2,3],
   brute:[5,6,7],torq:[5,6,7],detective:[8,9,10,11,12],
   janitor:[9,10,11,12],vane:[10,11,12],sterling:[13,14,15],
   samurai:[14,15],twin:[14,15],loyal:[17,18,19],guard:[17,18,19],kael:[17,18,19],
@@ -78,6 +79,17 @@ const reasons = [
   'Your tactical head is the last missing piece.',
 ]
 const goods=['Liquid Gold','Black Ice','Zero-Day Chips','Virgin Silicon']
+const goodsIcons=['drain','frost','chip','prism']
+const marketNumber=value=>value.toLocaleString(language==='pl'?'pl-PL':'en-US')
+const marketBalance=(label,value,symbol)=>'<div class="exchange-balance">'+(symbol?icon(symbol):'')+'<span><small>'+label+
+  '</small><strong>'+(typeof value==='number'?marketNumber(value):value)+'</strong></span></div>'
+const marketSlot='<div data-action-slot></div>'
+function marketRows(content){
+  return '<ul class="exchange-list">'+goods.map((name,i)=>'<li class="exchange-row">'+
+    '<div class="exchange-name">'+icon(goodsIcons[i])+'<strong>'+name+'</strong></div>'+
+    '<div class="exchange-values">'+content(i)+'</div><div class="exchange-actions">'+
+    marketSlot.repeat(2)+'</div></li>').join('')+'</ul>'
+}
 const recaps=[
   [0,'Betrayed at the docks','Kael-Zero betrayed Vex and sold off his body. Tweak rescued Vex’s surviving core. Vex needs a body to borrow and a way to find the buyers.'],
   [2,'Out of the docks','Vex got past the checkpoint while Tweak copied the auction records. The workshop is the next stop.'],
@@ -100,9 +112,10 @@ const opening=[
   ['TWEAK • GARAGE COMMS','Take the lift down. Follow the gold marker to the docks and use Q near the yellow work robot. Keep the guards busy while I copy the auction records.']
 ]
 export function zeroDay(data,a){
-  const {hero,menu,panel,save,tip,fx,place,placeCore,insert}=a
+  const {hero,menu,panel,save,tip,fx,placeCore,insert}=a
   const d=data.jade??={step:0,log:[],stock:[0,0,0,0],epoch:0,turf:0}
   d.bays??={}
+  d.defeated??=[]
   const chapter=()=>steps[d.step][0]
   const current=()=>steps[d.step]
   const sites=a.sites.map((o,i)=>({x:o.x,z:o.z,name:regions[i]}))
@@ -126,6 +139,10 @@ export function zeroDay(data,a){
     const brute=id==='brute'||id==='torq'
     if(brute)o.g.scale.setScalar(1.25)
     decorate(o,brute||id==='dig'?0xeca831:id==='kael'?0xcacfd2:role==='Officer'?0xb42e38:0x397d75,brute)
+    if(d.defeated.includes(id)||(d.step===7&&id==='torq')||(d.step===19&&id==='kael')){
+      o.defeated=true
+      settleWreck(o)
+    }
     crew[id]=o
   }
   crew.kite=a.kite
@@ -134,10 +151,6 @@ export function zeroDay(data,a){
   hero.g.add(core)
   const film=jadeFilm()
   const scenery=setPieces(scene,sites,crew)
-  const warning=new T.Mesh(new T.RingGeometry(1.32,1.48,32),new T.MeshBasicMaterial({color:0xff4737,side:T.DoubleSide}))
-  warning.rotation.x=-Math.PI/2
-  warning.visible=false
-  scene.add(warning)
   const site=()=>sites[current()[1]]
   const target=()=>crew[targets[d.step]]
   let getaway
@@ -150,15 +163,16 @@ export function zeroDay(data,a){
     if(d.step===3)return crew.tweak
     return target()||site()
   }
-  const present=o=>o===a.host() || !!presence[o.jade]?.includes(d.step)
+  const present=o=>o===a.host() || o===crew.kite || !!presence[o.jade]?.includes(d.step)
   function prepareGetaway(locked){
-    getaway=a.rig(locked)
+    getaway=a.rig(sites[0],locked)
     if(getaway)getaway.name=locked?'Delivery van':'Hotwired getaway'
   }
   const exposed=()=>d.step<16&&a.host()===hero
   const unit=()=>a.host().jade
   const heavy=()=>['brute','torq'].includes(unit())
-  let heatTime=0,nextFire=0,attacker=null,shot=null,sceneId,plate=false
+  let heatTime=0,sceneId,plate=false
+  let combatants=[]
   let enteredAt=-10, arrived=false, cue=null
   function play(shotName,lines,finish){
     sceneId=shotName
@@ -187,6 +201,7 @@ export function zeroDay(data,a){
     if(d.step>=16)base[5].visible=d.step===20
   }
   function go(step,line,reward=0){
+    standDown()
     d.step=step
     enteredAt=a.time()
     arrived=false
@@ -196,35 +211,23 @@ export function zeroDay(data,a){
     d.emp=false
     data.rep+=1
     data.cash+=reward
-    nextFire=a.time()+3
-    shot=attacker=null
-    warning.visible=false
-    if(step===12){
-      const p=spot(sites[3],7)
-      place(crew.kite,p.x,p.z)
-      crew.kite.altitude=2
-    }
     appearance()
     a.route()
     save()
   }
   function restore(quick){
     const n=d.step
+    // The van is parked before the player approaches the checkpoint.
+    if(n<=3)prepareGetaway(n<3)
     // Keep earned keys and invitations. Resume travel at the departure point.
     const departure={3:0,5:1,8:2,13:3,16:4}
     const safeStart = !quick && [0,4,5,8,13,16,20].includes(n)
     const p=n===0?spot(site(),2.25,Math.PI,crew.dig):sites[departure[n]]||site()
     if(safeStart)a.home()
     else placeCore(p.x,p.z)
-    if(d.step===12){
-      const q=spot(p,7)
-      place(crew.kite,q.x,q.z)
-      crew.kite.altitude=2
-    }
     appearance()
     if(!safeStart)a.focus()
     save()
-    if(n===2||n===3)prepareGetaway(n===2)
     if(n===12)a.heat(75)
     if(!d.step&&!quick)play('slag',opening)
     else tip(safeStart?'Take the lift to the garage • Exit to follow the gold marker':current()[3])
@@ -238,7 +241,7 @@ export function zeroDay(data,a){
     go(before+1,'Linked to '+bot.name)
     if(before===0)live(
       ['IRON LOTUS','Gate’s sealed. Dock workers need a security badge to get through.'],
-      ['VEX-9','I can take a guard’s body, fight my way through or use the drain in my core.'])
+      ['TWEAK','Get close, aim at a guard and press X. You can also take a guard’s body or slip through the drain as the Core.'])
     if(before===5)live(
       ['BIG TORQ','You know what this arm cost me?'],
       ['TWEAK','See the crane? Drop its magnet onto his tracks. Or get close and knock him down yourself.'])
@@ -282,12 +285,25 @@ export function zeroDay(data,a){
     const o=crew[id]
     return o===a.host()||o.fall||o.dazed>a.time()||o.defeated
   }
-  function down(o){
-    if(!o.jade||!opposition[d.step]?.includes(o.jade))return
-    if(o.jade==='kael'&&!d.emp)return tip('Detonator live • E at the safe to discharge EMP')
+  function markDefeated(o){
     o.defeated=true
+    if(!d.defeated.includes(o.jade))d.defeated.push(o.jade)
+  }
+  function down(o){
+    if(o.defeated || !o.jade || !opposition[d.step]?.includes(o.jade))return false
+    if(o.jade==='kael'&&!d.emp){
+      tip('Detonator live • E at the safe to discharge EMP')
+      return false
+    }
+    markDefeated(o)
     if(d.step===6)go(7,'Torq pinned.')
-    if(d.step===18)go(19,'Kael dropped his drive.')
+    else if(d.step===18)go(19,'Kael dropped his drive.')
+    else{
+      save()
+      if(d.step===1)tip(opposition[1].every(id=>crew[id].defeated)
+        ?'Both dock guards destroyed • Press E at the gate':'Dock guard destroyed')
+    }
+    return true
   }
   function confrontKael(clearedGuards) {
     go(18,clearedGuards?'Cleared the penthouse.':'Broadcast the sale ledger to the Crimson Circuit.')
@@ -310,9 +326,10 @@ export function zeroDay(data,a){
       case 1:
         if(h!==hero&&h.role!=='Officer'&&!opposition[1].every(pinned))return tip('X both guards, Q a guard or R • E to slip under the gate')
         go(2,h===hero?'Slipped through the vent.':h.role==='Officer'?'Flashed an Iron Lotus badge.':'Broke the checkpoint.',1250)
-        prepareGetaway(true)
         event('gate',sites[0])
-        live(['TWEAK','I copied the auction records while you got the guards’ attention. Come back to the workshop. There’s a van outside if you need a ride.'])
+        live(['TWEAK',usableGetaway()
+          ?'I copied the auction records. I parked a delivery van near the docks. Hotwire it if you want a ride back to the workshop.'
+          :'I copied the auction records. Head back to the workshop.'])
         break
       case 2:
         if(!usableGetaway()){
@@ -351,7 +368,7 @@ export function zeroDay(data,a){
         break
       case 6:
         timing('Magnet crane',['Catch the trolley','Drop the magnet'],()=>{
-          crew.torq.defeated=true
+          markDefeated(crew.torq)
           go(7,'Dropped a magnet on Torq.')
           event('magnet',crew.torq)
         })
@@ -365,7 +382,9 @@ export function zeroDay(data,a){
         a.heat(75)
         event('lockdown',sites[3])
         live(['METRO-SECURITY','Evidence removed. Unauthorized control of Inspector Vane detected. All units, seal the district.'],
-          ['TWEAK','Take over that police drone, or get clear of the district on foot. I’ll have your legs sent to the workshop once you’re out.'])
+          ['TWEAK',crew.kite
+            ?'The precinct’s patrol Kite can get you out. You can also leave the district on foot. I’ll have your legs sent to the workshop once you’re clear.'
+            :'Get clear of the district. I’ll have your legs sent to the workshop once you’re out.'])
         break
       case 14:
         timing('Servo-Dice • Neon Pagoda',['Nudge the first six','Nudge the second six'],()=>{
@@ -377,7 +396,7 @@ export function zeroDay(data,a){
       case 15:
         if(!opposition[15].includes(unit())&&!opposition[15].every(pinned))return tip('Q a Samurai or knock both guards down')
         a.release()
-        shot=null
+        standDown()
         event('assembly',sites[4],()=>{
           go(16,'Fusion torso online. Jade Piston reassembled.',6000)
           live(['VEX-9','Arm, legs and reactor are back online. I still need my head. Kael’s blocked the lifts, so get that rocket behind your workshop ready.'])
@@ -402,8 +421,7 @@ export function zeroDay(data,a){
         break
       case 18:
         d.emp=true
-        shot=null
-        warning.visible=false
+        standDown()
         save()
         a.heat(0)
         crew.kael.dazed=a.time()+3
@@ -432,69 +450,98 @@ export function zeroDay(data,a){
   function district(){
     return sites.reduce((n,p,i)=>dist(p,a.host())<dist(sites[n],a.host())?i:n,0)
   }
-  function bay(n){
+  function bay(n,back,focus){
     const locker=d.bays[n]
     const buttons=[]
-    if(!locker)buttons.push(['Buy maintenance bay • 1,200 Scrap',()=>{
-      if(data.cash<1200)return tip('Need 1,200 Scrap')
-      data.cash-=1200
-      d.bays[n]=[0,0,0,0]
-      save()
-      bay(n)
-    }])
-    else{
-      buttons.push(['Repair and recharge',()=>{a.mend();tip('Bay service complete')}])
+    const disabled=[]
+    if(!locker){
+      buttons.push(['Buy maintenance bay • 1,200 Scrap',()=>{
+        if(data.cash<1200)return tip('Need 1,200 Scrap')
+        data.cash-=1200
+        d.bays[n]=[0,0,0,0]
+        save()
+        bay(n,back)
+      },['home','Cargo storage and repairs']])
+      disabled.push(data.cash<1200)
+    }else{
       for(const [i,name] of goods.entries()){
-        for(const [label,qty] of [['Store',1],['Take',-1]]){
-          if(qty===1?!d.stock[i]:!locker[i])continue
-          buttons.push([label+' • '+name,()=>{
+        for(const [j,label] of ['Store','Take'].entries()){
+          const qty=j?-1:1
+          buttons.push([label,()=>{
+            if(qty===1?!d.stock[i]:!locker[i])return
             d.stock[i]-=qty
             locker[i]+=qty
             save()
-            bay(n)
-          }])
+            bay(n,back,i*2+j)
+          },[j?'buy':'sell',name]])
+          disabled.push(qty===1?!d.stock[i]:!locker[i])
         }
       }
+      buttons.push(['Repair and recharge',()=>{a.mend();tip('Bay service complete')},['bolt','Restore hull and link']])
       if(d.step===20)for(const [id,label] of [['torq','Torq • Hydraulic servos'],['vane','Vane • Badge relay'],['samurai','Samurai • Servo blades']]){
-        buttons.push([(d.mod===id?'◆ ':'')+label,()=>{d.mod=id;save();tip('Chassis refitted • '+label)}])
+        buttons.push([(d.mod===id?'◆ ':'')+label,()=>{d.mod=id;save();bay(n,back);tip('Chassis refitted • '+label)},['skills','Chassis refit']])
       }
     }
-    menu('Maintenance bay / '+regions[n],locker?goods.map((g,i)=>g+' ×'+locker[i]).join('　'):
-      'Store goods locally, repair your frame and keep your cargo safe through a purge.',buttons)
+    menu('Maintenance bay',marketHeader(n)+(locker?
+      marketRows(i=>marketBalance('On hand',d.stock[i])+marketBalance('Stored cargo',locker[i])):
+      '<p>Store goods locally, repair your frame and keep your cargo safe through a purge.</p>'),buttons,'exchange',null,back)
+    marketControls(disabled,focus,locker?['Store','Take']:null)
   }
   function prices(n=district()){
     const tick=d.epoch+Math.floor(data.block.clock/180)
     return goods.map((_,i)=>Math.round([110,270,450,180][i]*(.7+((n*7+i*5+tick)%11)/10)*
       (a.wanted()&&i===1?1.6:1)*(a.outages()&&i===2?1.4:1)*(d.leak&&i===3?5:1)))
   }
-  function trade(i,qty){
+  function trade(i,qty,back){
     const value=prices()[i]*qty
     if(d.stock[i]+qty<0||data.cash<value)return tip('Insufficient stock or Scrap')
     data.cash-=value
     d.stock[i]+=qty
     save()
-    market()
+    market(back,i*2+(qty<0?1:0))
   }
-  function market(){
+  function marketControls(disabled,focus,labels){
+    disabled.forEach((value,i)=>{
+      const action=panel.actions[i]
+      action.disabled=value
+      if(labels)action.setAttribute('aria-label',tr(labels[i%2])+' · '+tr(goods[Math.floor(i/2)]))
+    })
+    if(focus!=null){
+      const action=panel.actions[focus]
+      const alternate=panel.actions[focus^1]
+      const next=!action.disabled?action:!alternate.disabled?alternate:panel.actions.at(-1)
+      next.focus?.()
+    }
+  }
+  function marketHeader(n){
+    return '<div class="exchange-header">'+marketBalance('Trading district',regions[n],'map')+
+      marketBalance('Available Scrap',data.cash,'wallet')+'</div>'
+  }
+  function market(back=null,focus){
+    const returnToMarket=()=>market(back)
     const n=district(),list=prices(n)
     const best=sites.map((_,i)=>i).sort((a,b)=>prices(b)[0]-prices(a)[0])[0]
-    const buttons=goods.map((g,i)=>[g+'  ×'+d.stock[i]+'   /   '+list[i]+' Scrap',()=>{
-      menu(g,regions[n]+' • '+list[i]+' Scrap per unit. Holding '+d.stock[i]+'.',[
-        ['Buy one',()=>trade(i,1)],['Sell one',()=>trade(i,-1)],['Scrap-Net',market]])
-    }])
+    const buttons=goods.flatMap((name,i)=>[
+      ['Buy',()=>trade(i,1,back),['buy',name]],['Sell',()=>trade(i,-1,back),['sell',name]],
+    ])
     if(d.step>=13&&!d.leak&&d.stock[2]>0)buttons.push(['Leak Zero-Day Chip • Raise silicon prices',()=>{
       d.stock[2]--
       d.leak=true
       save()
-      market()
-    }])
-    if(dist(a.host(),sites[n])<12)buttons.push(['Maintenance bay',()=>bay(n)])
-    else buttons.push(['Locate bay • '+regions[n],()=>a.pin(sites[n])])
-    menu('Scrap-Net  /  '+regions[n],data.cash+' Scrap • '+(a.wanted()?'Crackdown. Black Ice in demand.':'Tip from Tweak • Best oil bid in '+regions[best]+', '+prices(best)[0]+' Scrap.')+
-      '<br>Quotes move as time passes and contracts close. Buy here and sell in another district.',[
-      ...buttons,['Street jobs',a.jobs],['Ghost-Drive journal',journal]])
+      returnToMarket()
+    },['chip','Leak Zero-Day Chip • Raise silicon prices']])
+    if(dist(a.host(),sites[n])<12)buttons.push(['Maintenance bay',()=>bay(n,returnToMarket),['home','Cargo storage and repairs']])
+    else buttons.push(['Locate bay',()=>a.pin(sites[n]),['map',regions[n]]])
+    buttons.push(['Street jobs',a.jobs,['job','Dispatch']],['Ghost-Drive journal',journal,['book','Story so far']])
+    menu('Trade market',marketHeader(n)+marketRows(i=>marketBalance('Price',list[i])+
+      marketBalance('On hand',d.stock[i]))+
+      '<p class="exchange-tip">'+icon('radio')+'<span><strong>Scrap-Net</strong> '+(a.wanted()?'Crackdown. Black Ice in demand.':
+        'Tip from Tweak • Best oil bid in '+regions[best]+' · '+marketNumber(prices(best)[0])+' Scrap')+'</span></p>',
+      buttons,'exchange',null,back)
+    marketControls(goods.flatMap((_,i)=>[data.cash<list[i],d.stock[i]===0]),focus,['Buy one','Sell one'])
   }
   function stepHint(){
+    if(d.step===1&&opposition[1].every(id=>crew[id].defeated))return 'Both dock guards destroyed • Press E at the gate'
     if(d.step===3 && usableGetaway() && !a.canDrive() && dist(a.player(),sites[0])<25)
       return 'Link to a dock robot to drive, or head to the workshop without the van'
     if(d.step===3)return a.ride()?'Drive to the workshop and meet Tweak':boardingGetaway()
@@ -527,7 +574,7 @@ export function zeroDay(data,a){
     const buttons=[
       [active?'Track active job':'Track main story',active?a.trackJob:a.route,['flag',active||next.title]],
       ['Story so far',openRecap,['book','Read the mission history']],
-      ['Scrap-Net',market,['mail','Trade and locate maintenance bays']],
+      ['Trade market',()=>market(journal),['wallet','Trade and locate maintenance bays']],
     ]
     if(d.step===20)for(const mode of [false,true])buttons.push([mode?'Ghost Mode • Civilian turf run':'Syndicate turf war',()=>{
       d.raid=d.turf%6
@@ -569,7 +616,10 @@ export function zeroDay(data,a){
       }
       if(kind==='dice'||kind==='breaker'||kind==='assembly')
         fx.burst(at,1,kind==='assembly'?0xffce52:0x68ffff)
-      if(kind==='magnet')fx.spray(at,.8,0xffbb60,25)
+      if(kind==='magnet'){
+        settleWreck(crew.torq)
+        fx.spray(at,.8,0xffbb60,25)
+      }
     }
     if(cue.finish && cue.elapsed>=1.7)return cue.finish()
     if(cue.elapsed>2.8)cue=null
@@ -577,7 +627,7 @@ export function zeroDay(data,a){
   const routeActors={0:'dig',8:'detective',9:'janitor',10:'vane'}
   function stageActors(dt,p){
     const actor=crew[routeActors[d.step]]
-    if(actor && actor!==a.host()&&!actor.fall&&!actor.defeated&&dist(actor,p)<24){
+    if(actor && actor!==a.host()&&!actor.fall&&!actor.linkRecovery&&!actor.defeated&&dist(actor,p)<24){
       actor.patrolEnd??=spot(actor.spawn,2.4,1.3,site())
       const elapsed=a.time()-enteredAt
       const end=(d.step===10?elapsed>1.3:elapsed%8>3.5)?actor.patrolEnd:actor.spawn
@@ -585,7 +635,7 @@ export function zeroDay(data,a){
     }
     if(d.step===18){
       for(const guard of [crew.guard,crew.loyal]){
-        if(!guard.defeated&&!guard.fall&&guard!==a.host()){
+        if(!guard.defeated&&!guard.fall&&!guard.linkRecovery&&guard!==a.host()){
           guard.retreat??=spot(guard.spawn,3.8,Math.PI,site())
           walkTo(guard,guard.retreat,dt,1.7)
         }
@@ -598,6 +648,10 @@ export function zeroDay(data,a){
     const rate=Math.min(speed,d/dt)/d
     a.walk(actor,(to.x-actor.x)*rate,(to.z-actor.z)*rate,dt)
   }
+  function standDown(){
+    combatants.forEach(a.cancelCombat)
+    combatants=[]
+  }
   function tick(dt){
     if(dt<=0)return
     const h=a.host(),t=a.time()
@@ -606,39 +660,19 @@ export function zeroDay(data,a){
       if(heavy())a.drain(dt*7)
       if(heatTime>=180&&a.available()&&!a.ride()){h.linkOffline=t+45;a.release();heatTime=0;tip('Servos burned out • Q a fresh host')}
     }
-    warning.visible=false
-    if(!a.available()){shot=null;return}
+    if(!a.available()){standDown();return}
     performCue(dt)
     stageActors(dt,h)
-    if(cue?.kind==='assembly')return
+    if(cue?.kind==='assembly'){standDown();return}
     if(!arrived && arrivalLines[d.step] && dist(h,site())<14)live(arrivalLines[d.step])
     if(d.step===12&&dist(a.player(),sites[3])>80)return escape()
     if(d.step===17&&opposition[17].every(pinned))return confrontKael(true)
+    if(t-enteredAt<.6){standDown();return}
+    const active=enemies()
+    for(const o of combatants)if(!active.includes(o))a.cancelCombat(o)
+    combatants=active
     const ids=opposition[d.step]||[]
-    if(!ids.length||a.ride()||dist(h,site())>17||d.step===1&&(exposed()||h.role==='Officer')||
-        d.step===15&&ids.includes(unit())||d.step===18&&d.emp&&crew.kael.dazed>t){shot=null;return}
-    if(d.step===18&&!pinned('kael')){
-      const k=crew.kael,range=dist(k,h)
-      if(range>1.8&&range<13&&a.open(k,h,.4))a.steer(k,(h.x-k.x)*dt*2.7/range,(h.z-k.z)*dt*2.7/range)
-    }
-    if(!shot&&t>nextFire){
-      attacker=ids.map(id=>crew[id]).find(o=>!pinned(o.jade)&&a.open(o,h,.1))
-      if(!attacker)return
-      attacker.g.rotation.y=Math.atan2(attacker.x-h.x,attacker.z-h.z)
-      shot={x:h.x,z:h.z,at:t+1.35}
-      fx.burst(attacker,2,0xff653e)
-    }
-    if(!shot)return
-    warning.visible=true
-    warning.position.set(shot.x,.15,shot.z)
-    if(t>=shot.at){
-      if(!pinned(attacker.jade)){
-        fx.burst(shot,1,0xff5026)
-        if(dist(h,shot)<1.5)a.hit(heavy()?5:15,attacker)
-      }
-      shot=null
-      nextFire=t+1.75
-    }
+    for(const o of active)a.fight(o,h,dt,ids.indexOf(o.jade)===0?1:-1,active.length>1?site():o)
   }
   function status(text){
     const h=a.host()
@@ -659,16 +693,19 @@ export function zeroDay(data,a){
     text('objective-reason',reason())
     text('district',regions[district()])
     if(h!==hero&&!h.machine)text('vitals','SHELL '+Math.ceil(a.hull())+'   LINK '+Math.floor(a.energy())+'   '+(heavy()?'DRAIN':Math.floor(heatTime/1.8)+(language==='pl'?'% PRZEGRZANIA':'% HEAT')))
-    if(warning.visible)text('broadcast',attacker.name+' • Move out of the red ring')
   }
   function enemies(){
-    if(!a.available()||cue?.kind==='assembly'||dist(a.host(),site())>18)return []
-    return (opposition[d.step]||[]).filter(id=>!pinned(id)||id==='kael').map(id=>crew[id])
+    const h=a.host()
+    const ids=opposition[d.step]||[]
+    if(!a.available()||a.ride()||cue?.kind==='assembly'||dist(h,site())>23 ||
+      (d.step===1&&(exposed()||h.role==='Officer'))||(d.step===15&&ids.includes(unit())))return []
+    return ids.filter(id=>!pinned(id)).map(id=>crew[id])
   }
   return {objective,goal,act,enemies,eject:a.eject,linked,down,tick,status,journal,market,restore,exposed,heavy,appearance,crew,sites,
     present,render:(t,i,pixels,age)=>sceneId&&film(sceneId,t,i,pixels,age),playing:()=>!!sceneId,
     replay:()=>play('slag',opening),target,chapter,
-    allowed:o=>o===target()||!!o.jade&&present(o)&&!['kael','torq','tweak'].includes(o.jade)&&
-      (!Object.values(targets).includes(o.jade)||d.step>Number(Object.keys(targets).find(id=>targets[id]===o.jade))),
+    allowed:o=>!o.defeated&&(o===target()||!!o.jade&&present(o)&&!['kael','torq','tweak'].includes(o.jade)&&
+      (d.step>0||!opposition[1].includes(o.jade))&&
+      (!Object.values(targets).includes(o.jade)||d.step>Number(Object.keys(targets).find(id=>targets[id]===o.jade)))),
     shrine:()=>sites[district()]}
 }

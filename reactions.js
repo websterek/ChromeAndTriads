@@ -42,8 +42,8 @@ export function resetFall(o) {
 
 function pose(o,s) {
   const t=s.duration-o.fall
-  const down=smooth(t,0,.32)*smooth(o.fall,0,.46)
-  const brace=Math.sin(Math.PI*smooth(o.fall,0,.44))
+  const down=smooth(t,0,.32)*(o.defeated?1:smooth(o.fall,0,.46))
+  const brace=o.defeated?0:Math.sin(Math.PI*smooth(o.fall,0,.44))
   const jolt=Math.sin(Math.PI*smooth(t,0,.39))
   const angle=1.38*down+.08*jolt
   const rise=s.lift+.47*Math.sin(angle)
@@ -70,6 +70,14 @@ function pose(o,s) {
     shadow.position.set(s.dx*down*.65,.045-rise,s.dz*down*.65).applyQuaternion(shadow.quaternion)
     shadow.rotateX(-Math.PI/2)
   }
+}
+
+export function settleWreck(o) {
+  if(!o.toss)startFall(o,0,0)
+  o.fall=0
+  o.toss.lift=0
+  pose(o,o.toss)
+  o.toss=null
 }
 
 export function advanceFall(o,dt,move,cargo,contact) {
@@ -113,7 +121,10 @@ export function advanceFall(o,dt,move,cargo,contact) {
     }
   }
   o.fall=Math.max(0,o.fall-dt)
-  if(o.fall<1e-6)resetFall(o)
+  if(o.fall<1e-6){
+    if(o.defeated)settleWreck(o)
+    else resetFall(o)
+  }
   else pose(o,s)
 }
 

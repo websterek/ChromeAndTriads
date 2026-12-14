@@ -12,8 +12,8 @@ const routes = [
   { type: 'Temple Descent', road: streets[8].points, seconds: 36, pace: [12, 17], reward: 400 },
 ]
 const airways = [
-  { type: 'Canal Slalom', road: slalom, seconds: 48, pace: [18, 26], reward: 500 },
-  { type: 'Express Sky', road: streets[6].points, seconds: 55, pace: [21, 30], reward: 600 },
+  { type: 'Canal Slalom', road: slalom, altitude: 22, seconds: 48, pace: [18, 26], reward: 500 },
+  { type: 'Express Sky', road: streets[6].points, altitude: 26, seconds: 55, pace: [21, 30], reward: 600 },
 ]
 
 export function vehicleEvents(air) {

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { clear, canal } from './layout.js'
 import { vehicle, voxels } from './world.js'
 
 const ink = '#10152c',
@@ -79,7 +80,14 @@ const specs = [
   ],
 ]
 export function buildFleet() {
-  return specs.map(([tool, name, paint, x, z, top, action, help]) => {
+  // Park across the canal from the bridge contract’s loading area.
+  const shoreline=[39,81,-47,-89].map(x=>[x,canal(x)+14])
+    .find(([x,z])=>clear(x,z,2.7)&&clear(x,2*canal(x)-z,1.3))
+  const additions=[
+    ['foam','Foam tender','#e35f58',-443,-284,22,'Foam cannon','Aim the truck at a fire within 20 m and press G to put it out.'],
+    ...(shoreline?[['amphibious','Mudskipper','#35b4aa',...shoreline,20,'Deploy pontoons','Press G to deploy pontoons before driving down a slipway. Retract them on shore.']]:[]),
+  ]
+  return [...specs,...additions].map(([tool, name, paint, x, z, top, action, help]) => {
     const car = vehicle(x, z, name)
     Object.assign(car, { tool, top, action, help, taken: true, light: paint, ready: 0, reinforced: top < 22 })
     car.sensor.visible = false
@@ -216,6 +224,27 @@ export function buildFleet() {
           for (const x of [-8, 6]) f(x, 21, 14, 2, 2, 4, ice)
         }),
       )
+    if(tool==='foam'){
+      toolMount.add(voxels(.12,f=>{
+        f(-7,8,-3,14,9,21,paint)
+        f(-7,11,0,14,2,17,white)
+        f(-3,17,2,6,3,7,steel)
+        f(-2,20,-12,4,3,19,ink)
+        f(-3,19,-13,6,5,3,white)
+      }))
+    }
+    if(tool==='amphibious'){
+      car.floatPods=[-1,1].map(side=>{
+        const pod=voxels(.12,f=>{
+          f(-3,0,-15,6,5,30,paint)
+          f(-3,4,-12,6,1,24,white)
+          f(-2,1,-17,4,3,2,steel)
+        })
+        pod.position.set(side, .76, 0)
+        toolMount.add(pod)
+        return pod
+      })
+    }
     if (hopper)
       toolMount.add(
         voxels(0.12, (f) => {

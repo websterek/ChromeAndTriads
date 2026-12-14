@@ -37,7 +37,7 @@ export function bodyContact(fixture,x,z,y,r=.48,actor) {
 
 function personContact(o,x,z,y,r=.48) {
   const base=level(o)+(o.toss?.lift||0)
-  if(y>=base+(o.fall || o.aid ? .62 : o.machine ? .98 : 1.7) || y+1.7<=base)return
+  if(y>=base+(o.fall || o.defeated || o.aid ? .62 : o.machine ? .98 : 1.7) || y+1.7<=base)return
   const dx=x-o.x,dz=z-o.z
   const reach=r+(o.machine ? .59 : o.fall ? .56 : .49)
   if(dx*dx+dz*dz>=reach*reach)return
