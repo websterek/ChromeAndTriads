@@ -2552,6 +2552,11 @@ assert(guidance.count>0)
 const arrow=new T.Matrix4()
 guidance.getMatrixAt(0,arrow)
 assert(arrow.elements[14]>hero.z,'street arrows should lead forward before the next search')
+const fixedArrow=arrow.clone()
+place(hero,.65,-177)
+navigate(hero,waypoint)
+guidance.getMatrixAt(0,arrow)
+assert.deepEqual(arrow.elements,fixedArrow.elements,'A sidestep must not drag or rotate the route arrows')
 place(hero,3,-174)
 map($('mini'))
 assert.equal(routeCursor,2,'minimap advances past a passed turn without waiting for a refresh')
@@ -2897,9 +2902,24 @@ for(const s of stairs){
  walk(-1)
  assert(!host.upper&&!level(host))
 }
+const lowZ=30
+const lowEdge=deckX(0,lowZ)+5.72
+place(host,lowEdge+1.5,lowZ)
+move(host,-3,0)
+assert(host.x>lowEdge+.35 && !level(host) && !jump,'Walking into the ramp side hits the wall at street height')
+place(host,deckX(0,24),24)
+for(let i=0;i<30;i++)move(host,0,.2)
+assert.equal(host.deck,0,'Walking forward from the toe takes the ramp')
+assert(Math.abs(level(host)-deckHeight(host.z,0))<.001)
+host.deck=undefined
+const highZ=60, highEdge=deckX(0,highZ)+5.72
+const highSide={x:highEdge+1,z:highZ}
+const contactAt=y=>footContact(streetWorld,[],highSide,highEdge,highZ,y)
+assert(contactAt(deckHeight(highZ,0)-.5)?.object?.rampRoute===0,'Airborne characters hit the slab side')
+assert(contactAt(0)?.object?.rampRoute===undefined,'Walking under the high span clears the slab')
 setLanguage('pl')
 assert.equal(tr('Elevator • Street'),'Winda • Ulica')
-console.log('Ten elevators, rooftop jumps, saved rewards, footbridge and four two-way skyway stairs OK')
+console.log('Elevators, rooftop jumps, footbridge, skyway stairs and height-aware ramp collisions OK')
 `
   : process.argv.includes('--interiors')
   ? `
@@ -2993,6 +3013,33 @@ for(const site of [...Array.from({length:8},(_,id)=>places.find(o=>o.id===id&&!r
   visited++
 }
 assert.equal(hatches,12)
+enter(den)
+move(host,0,.65)
+const overlay=$('game-transition')
+let revealDoor
+overlay.animate=(frames,options)=>{
+  wipes.push({frames,options})
+  if(options.fill==='forwards')return {finished:new Promise(resolve=>{revealDoor=resolve}),cancel(){}}
+}
+action(true)
+assert(inside===den && doorWipe,'Keep the old scene visible while the door wipe closes')
+action(true)
+revealDoor()
+await Promise.resolve()
+assert(!inside && !doorWipe && !room.visible,'Move through the doorway only when the screen is covered')
+globalThis.Animation=class {}
+place(host,den.x,den.z)
+playDoor(den,true)
+assert(doorScene && !inside)
+for(let i=0;i<8;i++)doorwayFrame(.05)
+assert(!inside && doorScene.turn>0 && den.entrance.children[0].position.x<-.8,'Open the exterior door and turn the camera before moving inside')
+assert(camera.isOrthographicCamera)
+for(let i=0;i<20&&doorScene;i++)doorwayFrame(.05)
+assert(inside===den && !doorScene && host.z===4.6)
+playDoor(den,false)
+for(let i=0;i<28&&doorScene;i++)doorwayFrame(.05)
+assert(!inside && !doorScene && den.entrance.children[0].position.x===-.48)
+delete globalThis.Animation
 data.steady=true
 const beforeReducedMotion=wipes.length
 enter(den)
@@ -4082,9 +4129,10 @@ import { topple, shatter } from './destruction.js'
     for(const sign of [-1,1]){
       const walker={}
       for(let i=0;i<=30;i++){
+        const previousZ=walker.z
         walker.z=102+(i-15)*sign
         walker.x=deckX(route,walker.z)
-        updateDeck(walker,.48)
+        updateDeck(walker,previousZ,.48)
         if(i===15)assert.equal(level(walker),span.height)
       }
       assert.equal(level(walker),0)
@@ -4109,7 +4157,19 @@ import { topple, shatter } from './destruction.js'
       assert(!level(car) && (car.z-102)*sign>=16,span.name+' exit')
     }
   }
-  console.log('Eight station entrances, 24 timetables, scheduled boarding, full rides and two-way bridge ramps OK')
+  // Enter the viaduct from the side with the bumper below the ramp deck.
+  const rampZ=30
+  const edge=deckX(0,rampZ)+5.72
+  talon.deck=undefined
+  talon.altitude=0
+  talon.rigid.setTransform({x:edge+3.1,y:rampZ},-Math.PI/2)
+  talon.rigid.setLinearVelocity({x:-10,y:0})
+  talon.rigid.setAngularVelocity(0)
+  place(talon,edge+3.1,rampZ)
+  for(let f=0;f<18;f++)simulate(1/60,talon,host,1,0,false,true)
+  assert(talon.x>edge+1.6,'Slab stops a vehicle approaching from underneath')
+  assert.equal(talon.deck,undefined,'A side impact cannot move a car onto the deck')
+  console.log('Eight station entrances, 24 timetables, scheduled rides and bridge approach collisions OK')
 }
 `
   : process.argv.includes('--fights')
@@ -6588,7 +6648,7 @@ for(let i=0;i<80;i++)combat(.016)
 assert.equal(jump,0);assert.equal(bolts.length,0)
 const walker={x:bend(24),z:24}
 for(let z=25;z<=189;z++){
- walker.x=bend(z);walker.z=z;updateDeck(walker,.48)
+ walker.x=bend(z);walker.z=z;updateDeck(walker,z-1,.48)
  if(z===90)assert.equal(level(walker),8)
 }
 assert.equal(level(walker),0)

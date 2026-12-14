@@ -612,6 +612,8 @@ export default {
   "Sell gear": "Sprzedaj sprzęt",
   "FALLING": "SPADA",
   "DESCENDING": "OPADA",
+  "ABOVE": "WYŻEJ",
+  "BELOW": "NIŻEJ",
   "One bolt destroys an exposed Core. Use Q to take a shell.": "Jeden strzał niszczy odsłonięty rdzeń. Przejmij ciało klawiszem Q.",
   "Critical damage": "Stan krytyczny",
   "Core lost": "Utrata rdzenia",

@@ -25,7 +25,8 @@ export function altitudeCues(layer) {
     const nearby = []
     for (const entity of entities) {
       if (!entity.g?.visible) continue
-      const falling = entity.dropping || (entity.toss && !entity.toss.grounded && entity.toss.vy < -.5)
+      const falling = entity.dropping || entity.rampDrop?.velocity < -.5 ||
+        (entity.toss && !entity.toss.grounded && entity.toss.vy < -.5)
       const descending = !falling && entity.canFly && entity.climb < -.8
       if (entity === player && !falling && !descending) continue
       const height = level(entity)
@@ -44,13 +45,17 @@ export function altitudeCues(layer) {
       if (!cue) continue
       const {entity, top, difference, falling, descending} = cue
       const lower = difference < -1.3
-      marker.className = 'altitude-marker ' + (falling ? 'falling' : lower ? 'below' : '')
-      marker.style.left = top.x + 'px'
-      marker.style.top = top.y + 'px'
-      const ground = project(entity.x, 0, entity.z, camera)
-      line.style.height = Math.min(140, Math.max(12, ground.y - top.y)) + 'px'
+      marker.className = 'altitude-marker' + (lower ? ' below' : '') + (falling ? ' falling' : '')
+      marker.style.left = Math.round(top.x) + 'px'
+      marker.style.top = Math.round(top.y) + 'px'
+      const base = project(entity.x, entity.g.position.y, entity.z, camera)
+      const reference = project(entity.x, playerHeight, entity.z, camera)
+      line.style.height = Math.round(Math.min(96,Math.max(8,Math.abs(reference.y-base.y)))) + 'px'
       const meters = (difference >= 0 ? '+' : '−') + Math.round(Math.abs(difference)) + ' m'
-      label.textContent = falling ? '↓ ' + tr('FALLING') : descending ? '↓ ' + tr('DESCENDING') + (entity === player ? '' : ' · ' + meters) : (lower ? '▼ ' : '▲ ') + meters
+      const direction = lower ? '▼ ' + tr('BELOW') : '▲ ' + tr('ABOVE')
+      label.textContent = falling ? '↓ ' + tr('FALLING') : descending
+        ? '↓ ' + tr('DESCENDING') + (entity === player ? '' : ' · ' + meters)
+        : direction + ' ' + meters
     }
   }
 }

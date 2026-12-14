@@ -37,6 +37,7 @@ export function pixelPass(renderer) {
       stride: { value: 0 },
       inkDepth: { value: 0 },
       altitude: { value: 0 },
+      outdoor: { value: false },
       flightMark: { value: new T.Vector3() },
       off: { value: Array.from({ length: 4 }, () => new T.Vector3()) },
     },
@@ -45,7 +46,7 @@ export function pixelPass(renderer) {
     vertexShader: `void main(){gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader: `
  uniform sampler2D frame,depthMap,coverFrame,coverDepth;
- uniform bool covered;
+ uniform bool covered,outdoor;
  uniform vec2 size;
  uniform float stride,depthSpan,inkDepth,altitude;
  uniform vec3 flightMark;
@@ -113,14 +114,17 @@ export function pixelPass(renderer) {
  rgb*=band/value;
  rgb=max(rgb,vec3(.026,.043,.062));
  if(edge>threshold)rgb=vec3(.019,.032,.046);
- // Air between the subject and lower surfaces, independent of lens pitch.
- // Keep the landing surface and anything above the player crisp.
- if(altitude>0. && stride>0. && z<1.){
+ // Use world height so the orthographic camera keeps a stable haze band.
+ if(outdoor && stride>0. && z<1.){
    vec3 world=(inverseVP*vec4(p*2.-1.,z*2.-1.,1.)).xyz;
-   float gap=max(0.,altitude-world.y-1.25);
-   float haze=.61*(1.-exp(-gap*.054));
-   vec3 distant=vec3(.26,.36,.435)+vec3(.16,.18,.2)*dot(rgb,vec3(.24,.66,.10));
-   rgb=mix(rgb,distant,haze);
+   float relativeHeight=world.y-altitude;
+   float above=.47*(1.-exp(-max(0.,relativeHeight-2.45)*.16));
+   float below=.61*(1.-exp(-max(0.,-relativeHeight-1.25)*.065));
+   float brightness=dot(rgb,vec3(.24,.66,.10));
+   vec3 upperAir=vec3(.29,.48,.53)+brightness*.17;
+   vec3 lowerAir=vec3(.30,.32,.43)+brightness*.17;
+   rgb=mix(rgb,upperAir,above);
+   rgb=mix(rgb,lowerAir,below);
    // A broken cyan circle locates the ground point below the flying car.
    // Draw on the actual receiver so it cannot float over foreground walls.
    if(flightMark.z>0. && abs(world.y)<.06){
@@ -180,6 +184,7 @@ export function pixelPass(renderer) {
     lighting(enabled, city, focus, wetness, time, altitude=0) {
       const u = material.uniforms
       u.enhanced.value = enabled
+      u.outdoor.value = !!city
       u.altitude.value = city ? Math.max(0,altitude) : 0
       if(city && focus?.type && focus.altitude>0)
         u.flightMark.value.set(focus.x,focus.z,T.MathUtils.smoothstep(focus.altitude,1,3))

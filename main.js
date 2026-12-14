@@ -1,5 +1,5 @@
 import { canvasPixelFont } from './pixelType.js'
-import { mapPixel, radarArrow, radarMarker, radarPulse } from './radarPaint.js'
+import { inkRadar, mapPixel, radarArrow, radarLine, radarMarker, radarPulse } from './radarPaint.js'
 import { gameplayView, sceneView } from './viewBounds.js'
 import {campaignSaves} from './campaignSaves.js'
 import {destructibleSites} from './destructibleSites.js'
@@ -22,7 +22,7 @@ import { memories } from './memories.js'
 import { bountyHunter } from './pursuitScene.js'
 import { online } from './online.js'
 import { lostCrown } from './crown.js'
-import { inCanal as submerged, streetOpen, waterDepth, deckSurfaces, canal as canalCenter, canalAccess } from './layout.js'
+import { inCanal as submerged, streetOpen, waterDepth, deckSurfaces, deckSlab, canal as canalCenter, canalAccess } from './layout.js'
 import { sea, dry } from './frontier.js'
 import { margin as roadEdge } from './roads.js'
 import {openAt,roofBelow,openSpan,ceilingAbove} from './exteriors.js'
@@ -89,7 +89,7 @@ import { airwaves, sites, pads } from './airwaves.js'
 import { soundtrack, stations, channels } from './audio.js'
 import { titleScene } from './title.js'
 import { briefs, operations } from './operations.js'
-import { streamCrowd, makeWarden, makeTalon, fitTalon, animateTalon, finishes, den } from './world.js'
+import { streamCrowd, makeWarden, makeTalon, fitTalon, animateTalon, finishes, den, openEntrance } from './world.js'
 import { pathTo, chasePoint, lineOpen } from './navigation.js'
 import { ring as rallyRing, regions, regionAt, relayPoint, limit, mapSpan } from './frontier.js'
 import { routes, crossings, deckWidth, level, updateDeck, deckX, deckHeight, clear, drawDistricts, bend } from './layout.js'
@@ -751,9 +751,82 @@ function transitionScene(entering, doorway = false) {
   const edge=doorway ? (entering?'inset(0 100% 0 0)':'inset(0 0 0 100%)') :
     (entering?'inset(100% 0 0)':'inset(0 0 100%)')
   overlay.animate?.([
-    {opacity:.78,clipPath:'inset(0)'},
+    {opacity:1,clipPath:'inset(0)'},
     {opacity:0,clipPath:edge},
-  ],{duration:doorway?224:192,easing:'steps(8, end)'})
+  ],{duration:doorway?320:260,easing:'steps(10, end)'})
+}
+let doorWipe = null
+let doorScene = null
+function playDoor(site, entering) {
+  const swap=()=>entering?enter(site):exit(site)
+  if(doorScene || doorWipe)return
+  const leaf=entering?site.entrance:room.userData.entrance
+  if(!leaf || data.steady || reducedMotion?.matches || typeof Animation==='undefined')
+    return crossDoor(entering,swap)
+  keys.clear()
+  bufferedJump=0
+  pendingAction=null
+  aim=null
+  doorScene={site,entering,swap,leaf,elapsed:0,turn:0,
+    start:new T.Vector3(host.x,level(host),host.z),
+    threshold:leaf.getWorldPosition(new T.Vector3()),
+    normal:leaf.getWorldDirection(new T.Vector3())
+  }
+  music.contact('door',.65)
+}
+function doorwayFrame(dt) {
+  const shot=doorScene
+  shot.elapsed+=dt
+  const {entering}=shot
+  if(!shot.end && shot.elapsed>=.68){
+    openEntrance(shot.leaf,0)
+    shot.swap()
+    shot.end=new T.Vector3(host.x,level(host),host.z)
+    shot.leaf=entering?room.userData.entrance:shot.site.entrance
+    shot.threshold=shot.leaf.getWorldPosition(shot.threshold)
+    shot.normal=shot.leaf.getWorldDirection(shot.normal)
+    shot.start.copy(shot.threshold).addScaledVector(shot.normal,entering?-.18:.2)
+    shot.start.y=shot.end.y
+    openEntrance(shot.leaf,1)
+  }
+  const blend=T.MathUtils.smoothstep
+  const after=!!shot.end
+  const end=after?shot.end:shot.threshold
+  const progress=after?blend(shot.elapsed,.68,1.14):blend(shot.elapsed,.04,.68)
+  const x=T.MathUtils.lerp(shot.start.x,end.x,progress)
+  const z=T.MathUtils.lerp(shot.start.z,end.z,progress)
+  place(host,x,z)
+  host.g.position.y=shot.start.y
+  host.g.rotation.y=Math.atan2(shot.start.x-end.x,shot.start.z-end.z)
+  if(!host.machine)stride(host,progress<.96?4.8:0,dt)
+  openEntrance(shot.leaf,after?1-blend(shot.elapsed,1.04,1.34):blend(shot.elapsed,.13,.47))
+  shot.turn=(entering?1:-1)*.14*Math.sin(Math.PI*Math.min(1,shot.elapsed/1.34))
+  snapFocus(x,shot.start.y,z)
+  draw(dt,false)
+  if(shot.elapsed>=1.34)doorScene=null
+}
+function crossDoor(entering, moveThrough) {
+  if(doorWipe)return
+  if(data.steady || reducedMotion?.matches || film || shutdown)return moveThrough()
+  const overlay=$('game-transition')
+  for(const animation of overlay.getAnimations?.() ?? [])animation.cancel()
+  const cover=overlay.animate?.([
+    {opacity:1,clipPath:entering?'inset(0 0 0 100%)':'inset(0 100% 0 0)'},
+    {opacity:1,clipPath:'inset(0)'},
+  ],{duration:192,easing:'steps(6, end)',fill:'forwards'})
+  if(!cover?.finished)return moveThrough()
+  keys.clear()
+  bufferedJump=0
+  pendingAction=null
+  doorWipe=cover
+  const subject=host, location=inside
+  cover.finished.then(()=>{
+    doorWipe=null
+    if(subject===host && location===inside && !shutdown && !film)moveThrough()
+    cover.cancel()
+  },()=>{
+    if(doorWipe===cover)doorWipe=null
+  })
 }
 let payoutTime = 0
 function earn(sum) {
@@ -793,8 +866,6 @@ function placeCore(x,z){
   hero.altitude=hero.bridgeHeight=0
   hero.deck=undefined
   place(hero,x,z)
-  updateDeck(hero,.3)
-  hero.g.position.set(hero.x,level(hero),hero.z)
 }
 function storyPresent(o){
   return !o.jade || jade?.present(o)
@@ -3799,7 +3870,7 @@ function bump(hit,speed){
 }
 function move(o, dx, dz, r=.48, speed=0) {
   if(o===host&&jade?.exposed())r=Math.min(r,.29)
-  if(o!==host || inside || ride || boarding || o.upper || o.fall || o.machine || o.deck!==undefined && level(o)>2)
+  if(o!==host || inside || ride || boarding || o.upper || o.fall || o.machine)
     return moveStep(o,dx,dz,r)
   const length=Math.hypot(dx,dz)
   const people=localWalkers(o,length+2)
@@ -3853,6 +3924,7 @@ function walkable(x,z,r,foot){
 function moveStep(o, dx, dz, r) {
   let x = o.x,
     z = o.z
+  const previousZ=z, deck=o.deck
   const surface = o === host && !inside && !jump && !host.machine && vertical.walk(o, dx, dz)
   if (surface === 'drop')return dropFromSupport(o)
   if (surface) {
@@ -3883,8 +3955,18 @@ function moveStep(o, dx, dz, r) {
   if(drawbridge.blocked && onFreight(x,z,2.1) && !(o.altitude>3))return
   place(o, x, z)
   if (o === host && !inside) {
-    if (!jump) updateDeck(o, 0.48)
-    o.g.position.set(o.x, level(o), o.z)
+    if (!jump) {
+      updateDeck(o,previousZ,r)
+      if(deck!==undefined && o.deck===undefined){
+        const height=deckHeight(z,deck)
+        if(height>0){
+          jump=height
+          takeoff={height}
+          lift=0
+        }
+      }
+    }
+    o.g.position.set(o.x, jump || level(o), o.z)
   }
 }
 const nearbyBot = () =>
@@ -4176,8 +4258,8 @@ function takeControls(bot,consoleAccess=false) {
   boosted = null
   streamCrowd(bot, bot, job?.rider)
   if(bot.bridgeHeight){
+    bot.deck=deckSurfaces(bot.x,bot.z).find(deck=>Math.abs(deck.height-bot.bridgeHeight)<.1)?.route
     bot.bridgeHeight=0
-    updateDeck(bot,.48)
   }
   if (bot.gang) fights.recruit(bot)
   if (bot.cop && bot.car) {
@@ -4275,7 +4357,8 @@ function drive() {
       const r = ride.platform
       const supported = r
         ? (vertical.onRoof(r,x,z) && ride.supportY===r.h) || (onPad(r,x,z) && ride.supportY===r.cab.position.y)
-        : free(x,z) || (ride.boat&&submerged(x,z)&&clear(x,z,.48,true)) || ride.deck !== undefined
+        : ride.deck!==undefined ? deckSurfaces(x,z,.48).some(surface=>surface.route===ride.deck)
+          : free(x,z) || (ride.boat&&submerged(x,z)&&clear(x,z,.48,true))
       if (supported && !footContact(streetWorld,localWalkers(ride,5),host,x,z,level(ride))) {
         exited = true
         place(host, x, z)
@@ -4283,7 +4366,7 @@ function drive() {
         if (r) {
           host.upper = r
           host.altitude = ride.supportY
-        } else updateDeck(host, 0.48)
+        }
         host.g.position.set(host.x, level(host), host.z)
         break
       }
@@ -4799,6 +4882,7 @@ function equipmentAction(p, run) {
   return item.role + ' • ' + (item.readyAt > time ? Math.ceil(item.readyAt - time) + 's' : label)
 }
 function action(run = false) {
+  if(doorScene || doorWipe)return ''
   if(jade&&!boarding&&!jump&&!host.fall){
     const prompt=jade.act(false)
     if(prompt){
@@ -4840,7 +4924,7 @@ function action(run = false) {
     }
     if (here === 'roof') {
       const r = plan.roof
-      if (run) {
+      if (run) crossDoor(false,()=>{
         r.entry = inside
         exit()
         place(host,r.cx+4,r.cz-4)
@@ -4850,7 +4934,7 @@ function action(run = false) {
         } else host.upper = r
         host.altitude = host.g.position.y = r.h
         tone(810)
-      }
+      })
       return 'Open roof hatch'
     }
     if (here === 'scan') {
@@ -4884,7 +4968,7 @@ function action(run = false) {
     }
     if (here === 'exit') {
       const label = 'Exit ' + inside.name
-      if (run) exit()
+      if (run) playDoor(inside,false)
       return label
     }
     if (here !== 'counter') return ''
@@ -4937,7 +5021,7 @@ function action(run = false) {
     const roof = host.upper
     if (roof?.entry && Math.hypot(host.x - roof.cx - 4, host.z - roof.cz + 4) < 1.6) {
       const entry = roof.entry
-      if (run) enter(entry,true)
+      if (run) crossDoor(true,()=>enter(entry,true))
       return 'Enter ' + entry.name
     }
     const prompt = vertical.action(host, run)
@@ -4964,7 +5048,7 @@ function action(run = false) {
     if(host.perch){
       const roof=roofs.find(r=>Math.abs(r.h-host.altitude)<.1 && Math.abs(host.x-r.cx)<8 && Math.abs(host.z-r.cz)<8)
       if (roof?.entry && Math.hypot(host.x-roof.cx-4,host.z-roof.cz+4)<1.6) {
-        if (run) enter(roof.entry,true)
+        if (run) crossDoor(true,()=>enter(roof.entry,true))
         return 'Enter '+roof.entry.name
       }
       if(roof && Math.hypot(host.x-roof.cx,host.z-roof.cz)<2)return vertical.action({...host,upper:roof},run)
@@ -4997,7 +5081,7 @@ function action(run = false) {
     if(host.role==='Weaver'){
       const door=nearest(places,host)
       if(dist(door,host)<3.15){
-        if(run)enter(door)
+        if(run)playDoor(door,true)
         return 'Enter '+door.name
       }
     }
@@ -5028,12 +5112,12 @@ function action(run = false) {
   if (!ride && !host.machine && !host.upper && host.deck === undefined) {
     const shop = nearest(stores,p)
     if (shop && dist(shop,p)<2.9) {
-      if (run) enter(shop)
+      if (run) playDoor(shop,true)
       return (language === 'pl' ? 'Wejdź do ' : 'Enter ') + shop.name + ' • ' + tr(shop.brand.kind)
     }
   }
   if (!ride && dist(p, den) < 2.9) {
-    if (run) enter(den)
+    if (run) playDoor(den,true)
     return 'Enter Night Crew garage'
   }
   if (!ride && host !== witness && dist(p, witness) < 3) {
@@ -5081,7 +5165,7 @@ function action(run = false) {
   }
   let door = nearest(places, p)
   if (dist(p, door) < 3.15) {
-    if (run) enter(door)
+    if (run) playDoor(door,true)
     return 'Enter ' + door.name
   }
   const cache = recoverCache(p, run)
@@ -6060,8 +6144,8 @@ function follow(dt, p) {
   const targetYaw = sprint ? 0 : host.perch ? host.heading : host.wall ? wallAngle(host) : baseYaw
   yaw += Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw)) *
     (1 - Math.exp(-dt * (host.wall ? 12 : 5)))
-  sn = Math.sin(yaw)
-  cs = Math.cos(yaw)
+  sn = Math.sin(yaw+(doorScene?.turn||0))
+  cs = Math.cos(yaw+(doorScene?.turn||0))
   vista = T.MathUtils.damp(vista, !scoped && !scan && !inside && keys.has('KeyZ') ? 1 : 0, 4.2, dt)
   motion.tick(dt, data.steady || shutdown?.steady || scan || inside || !!sprint, !shutdown&&ride?.boosting)
   const shellSpeed = !data.steady && host.machine ? Math.hypot(host.vx || 0, host.vz || 0) : 0
@@ -6952,7 +7036,7 @@ function combat(dt) {
       const from=previous+height,to=jump+height
       let ceiling=ceilingAbove(host.x,host.z,from,to,.24)
       for(const deck of deckSurfaces(host.x,host.z,.22)){
-        const underside=deck.height-.42
+        const underside=deck.height-deckSlab(deck.route)
         if(underside>=from-.025 && underside<=to)ceiling=Math.min(ceiling,underside)
       }
       if(ceiling<Infinity){
@@ -7208,7 +7292,7 @@ function combat(dt) {
   }
 }
 function gameplayPointer(e){
-  if (guide.touring || photo || shutdown || caves.active || railTrip || bus.active() || cupSession ||
+  if (doorScene || doorWipe || guide.touring || photo || shutdown || caves.active || railTrip || bus.active() || cupSession ||
       sprint || match || boot || film || panel.open || scan || e.target!==renderer.domElement)return false
   // Queued clicks keep their original coordinates even if the pointer moves.
   aim=new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2)
@@ -7733,67 +7817,84 @@ let directions = [],
   nextRoute = 0,
   routeTarget = null,
   routeDriver = null,
+  routeEnd = null,
+  routeJoin = null,
   routeCursor = 0
+function joinDirections(p, clearance, reach) {
+  let best = null
+  let distance = reach
+  for (let i = Math.max(0, routeCursor - 2); i < Math.min(routeCursor + 4, directions.length - 1); i++) {
+    const a = directions[i], b = directions[i + 1]
+    const dx = b.x - a.x, dz = b.z - a.z
+    const lengthSq = dx * dx + dz * dz
+    if (!lengthSq) continue
+    const along = T.MathUtils.clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / lengthSq, 0, 1)
+    const join = { x: a.x + dx * along, z: a.z + dz * along }
+    const offset = dist(p, join)
+    if (offset >= distance || !lineOpen(p, join, clearance)) continue
+    distance = offset
+    best = { ...join, index: i + 1 }
+  }
+  return best
+}
 function updateDirections(p, t) {
   if (!t || inside || scan || (t.deck !== undefined && (!job?.course || job.index)) || level(p) > 0) {
     directions = []
-    routeTarget = null
+    routeTarget = routeJoin = null
     return
   }
-  if (routeTarget !== t || routeDriver !== p || time >= nextRoute) {
+  const clearance = ride ? 1.5 : 0.5
+  const reach = ride ? 5 : 3.2
+  routeJoin = joinDirections(p, clearance, reach)
+  if (routeTarget !== t || routeDriver !== p ||
+      (time >= nextRoute && (!routeJoin || !routeEnd || dist(t, routeEnd) > 4))) {
     directions = pathTo(p, t, !!ride, null, Infinity, !host.machine&&fieldJobs.crossing())
-    nextRoute = time + (ride ? 0.34 : 0.67)
+    nextRoute = time + (ride ? 0.22 : 0.35)
     routeTarget = t
     routeDriver = p
+    routeEnd = { x: t.x, z: t.z }
     routeCursor = 0
+    routeJoin = joinDirections(p, clearance, reach)
   }
-  // Follow the cached path between searches. Joining an upcoming segment
-  // drops its old starting point without asking the pathfinder every frame.
-  const clearance = ride ? 1.5 : 0.5
-  let closest = ride ? 3.2 : 1.8
-  let cursor = routeCursor
-  for (let i = cursor; i < Math.min(cursor + 4, directions.length - 1); i++) {
-    const a = directions[i], b = directions[i + 1]
-    const dx = b.x - a.x, dz = b.z - a.z
-    const along = ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)
-    if (along <= 0 || along > 1) continue
-    const join = { x: a.x + dx * along, z: a.z + dz * along }
-    const offset = dist(p, join)
-    if (offset > closest || !lineOpen(p, join, clearance)) continue
-    closest = offset
-    routeCursor = i + 1
-  }
-  while (routeCursor < directions.length && dist(p, directions[routeCursor]) < clearance + 0.35)
-    routeCursor++
+  if (routeJoin) routeCursor = routeJoin.index
 }
+const guidanceMatrix = new T.Matrix4()
+const guidanceRotation = new T.Euler(Math.PI / 2, 0, 0, 'YXZ')
 function navigate(p, t) {
   guidance.count = 0
   updateDirections(p, t)
-  let previous = p
-  const matrix = new T.Matrix4()
-  for (let i = routeCursor; i < directions.length; i++) {
-    const point = directions[i]
-    const length = dist(previous, point)
-    if (length < 0.1) continue
-    for (let offset = 1.6; offset < length; offset += 2.9) {
-      const x = previous.x + ((point.x - previous.x) * offset) / length,
-        z = previous.z + ((point.z - previous.z) * offset) / length
-      if (Math.hypot(x - p.x, z - p.z) < (ride ? 3.5 : 1.55)) continue
-      matrix.makeRotationFromEuler(
-        new T.Euler(Math.PI / 2, Math.atan2(point.x - previous.x, point.z - previous.z), 0, 'YXZ'),
-      )
-      matrix.setPosition(x, 0.28, z)
-      guidance.setMatrixAt(guidance.count++, matrix)
-      if (guidance.count === 20) break
+  if (!routeJoin) return
+  // Space the arrows along the route itself. Moving the player only changes
+  // which arrows are visible, never their world positions or headings.
+  const gap = 2.9
+  const lead = ride ? 4 : 1.55
+  let walked = 0
+  let start = 1.6
+  for (let i = 1; i < directions.length; i++) {
+    const a = directions[i - 1], b = directions[i]
+    const length = dist(a, b)
+    if (i === routeCursor) start = walked + dist(a, routeJoin) + lead
+    if (i >= routeCursor && length > .01) {
+      guidanceRotation.y = Math.atan2(b.x - a.x, b.z - a.z)
+      const first = 1.6 + Math.max(0,Math.ceil((Math.max(start,walked)-1.6)/gap))*gap
+      for (let mark = first; mark < walked + length && mark <= start + 35; mark += gap) {
+        const f = (mark - walked) / length
+        const x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f
+        if (Math.hypot(x - p.x, z - p.z) < lead) continue
+        guidanceMatrix.makeRotationFromEuler(guidanceRotation)
+        guidanceMatrix.setPosition(x, .28, z)
+        guidance.setMatrixAt(guidance.count++, guidanceMatrix)
+      }
+      if (walked + length >= start + 35) break
     }
-    if (guidance.count === 20 || dist(point, p) > 35) break
-    previous = point
+    walked += length
   }
   guidance.instanceMatrix.needsUpdate = true
 }
 const drawAltitudeCues = altitudeCues($('altitude-cues'))
 const renderAnimation = steppedAnimation()
 const renderDialogue = steppedAnimation()
+const renderDoorway = steppedAnimation()
 const alternateView = sceneView()
 
 function drawActors(p, reach, view) {
@@ -7957,6 +8058,7 @@ function draw(dt = 0, teach = true) {
   if(shutdown)shutdown.pose(shutdown.steady?1.4:animationTime(shutdown.elapsed),camera)
   const render = () => renderCover(() => pixels.draw(scene, camera, inside ? null : life.faults, null, foreground))
   if (shutdown || scan) render()
+  else if (doorScene) renderDoorway(doorScene.elapsed,[host],[],[],render)
   else renderAnimation(time, bots, cars, props, heading===null ? render : () => renderUpperBody(host.g,heading,render))
   if(shutdown)return shutdown.resetPose()
   life.draw(p, camera, inside || scan || cupSession || (jade && data.jade.step===0))
@@ -7978,7 +8080,7 @@ const busMapColor='#ffd582'
 // On the region map, a short stem connects the bus symbol to the actual stop.
 const busMapPoint=(stop,local)=>local?stop:{x:stop.x+44,z:stop.z}
 function map(canvas, full = false, local = false) {
-  let ctx = canvas.getContext('2d'),
+  let ctx = canvas.getContext('2d',full ? undefined : {willReadFrequently:true}),
     size = canvas.width,
     center = size / 2,
     p = origin(),
@@ -8037,9 +8139,6 @@ function map(canvas, full = false, local = false) {
     }
   }
   if(full&&!local){
-    const labels=[...regions,{name:jade?'NEW KOWLOON-7':'KAIRO',x:0,z:-70,color:'#91dadb'}]
-    for(const region of labels)
-      label({x:region.x,z:region.z-35},tr(region.name),region.color,true)
     for(const stop of [...destinations,...fieldStops]){
       radarMarker(ctx,stop,'#071321',2.5)
       radarMarker(ctx,stop,stop.color,1.5)
@@ -8061,20 +8160,14 @@ function map(canvas, full = false, local = false) {
     return
   }
   for (let route of routes) {
-    ctx.beginPath()
     const span=crossings.get(route)
-    ctx.strokeStyle = route===160 && drawbridge.closing ? '#ff394f' : span?.color ?? (route === 0 ? '#29aec6' : '#be569d')
-    ctx.lineWidth = Math.max(2.4,1/scale)
-    for (let z = span?88:25; z <= (span?116:189); z += 2) ctx.lineTo(deckX(route, z), z)
-    ctx.stroke()
+    const color=route===160 && drawbridge.closing ? '#ff394f' : span?.color ?? (route === 0 ? '#29aec6' : '#be569d')
+    const points=[]
+    for (let z = span?88:25; z <= (span?116:189); z += 2) points.push({x:deckX(route,z),z})
+    radarLine(ctx,points,color)
   }
   for(const line of railLines){
-    ctx.strokeStyle=line.color
-    ctx.lineWidth=1/scale
-    ctx.beginPath()
-    ctx.moveTo(line.start,line.z)
-    ctx.lineTo(line.end,line.z)
-    ctx.stroke()
+    radarLine(ctx,[{x:line.start,z:line.z},{x:line.end,z:line.z}],line.color)
     for(const stop of line.stops){
       dot(stop,line.color,full?4.6:1.9)
       dot(stop,'#101632',full?2.3:.85)
@@ -8173,12 +8266,8 @@ function map(canvas, full = false, local = false) {
   }
   if (!job?.course && !cupSession && !sprint) mapFlags(ctx,starts,scale,full,yaw)
   if (job?.course) {
-    ctx.strokeStyle = '#ffb846'
-    ctx.lineWidth = full ? 2.3 : 1.1
-    ctx.beginPath()
-    for (const point of job.path)
-      if (point.length >= job.course[Math.max(0, job.index - 1)].along) ctx.lineTo(point.x, point.z)
-    ctx.stroke()
+    const along=job.course[Math.max(0,job.index-1)].along
+    radarLine(ctx,job.path.filter(point=>point.length>=along),'#ffb846')
     if (full && job.index)
       for (const ghost of standings(job, p).ghosts) if (!ghost.finished) dot(ghost, ghost.color, 5)
   }
@@ -8186,20 +8275,14 @@ function map(canvas, full = false, local = false) {
   let t = goal()
   if (t) {
     updateDirections(p, railTrip ? null : t)
-    ctx.strokeStyle = '#ffe454'
-    ctx.lineWidth = 1/scale
-    ctx.setLineDash([2/scale,1/scale])
-    ctx.beginPath()
-    ctx.moveTo(p.x, p.z)
-    if (t === routeTarget) for (let i = routeCursor; i < directions.length; i++)
-      ctx.lineTo(directions[i].x, directions[i].z)
-    ctx.lineTo(t.x, t.z)
-    ctx.stroke()
+    if (t === routeTarget && routeJoin)
+      radarLine(ctx,[routeJoin,...directions.slice(routeCursor)],'#ffe454',true)
     radarMarker(ctx,t,'#ffdd33',2.4,true)
   }
   if(full)busMarkers()
   playerMarker()
   ctx.restore()
+  if(!full)inkRadar(ctx,size)
 }
 function cityMap(local = false, section = '') {
   const opts = [
@@ -8290,13 +8373,19 @@ function cityMap(local = false, section = '') {
   const hint = local
     ? 'Point at a stop or venue to identify it. Click to set a waypoint.'
     : 'Select a region for travel options. Click elsewhere to pin a route.'
+  const regionLabels=local?'':[...regions,{name:jade?'NEW KOWLOON-7':'KAIRO',x:0,z:-70,color:'#91dadb',capital:true}]
+    .map(region=>{
+      const x=100*(region.x/mapSpan+.5), y=100*((region.z-58)/mapSpan+.5)
+      return '<span class="region-map-label'+(region.capital?' capital':'')+'" style="--label-x:'+x+'%;--label-y:'+y+'%;--label-ink:'+region.color+'">'+
+        tr(region.name)+'</span>'
+    }).join('')
   menu(
     section || (local ? 'City map' : 'Region map'),
     '<div class="map-key"><span>▲ You</span><strong>◆ Route</strong>'+
     '<button id="map-bus-stops" type="button" class="map-key-bus"><span class="map-bus-icon" aria-hidden="true"></span> Bus stops</button>'+
     (local?'<button id="map-rail-stations" type="button" class="map-key-rail">■ Rail stations</button><span class="map-key-place">■ Places</span><span class="map-key-race">⚑ Race</span>':'<span class="map-key-place">■ Outposts</span>')+'</div>' +
       '<div class="city-map-canvas"><canvas aria-label="District map" id="city" width="216" height="216"></canvas>'+
-      '<span id="map-player-pulse" aria-hidden="true"></span></div>' +
+      regionLabels+'<span id="map-player-pulse" aria-hidden="true"></span></div>' +
       '<div id="map-hint">' +
       hint +
       '</div>' +
@@ -8940,6 +9029,10 @@ function gearWheel(){
 }
 $('cinema').onclick = () => sceneStep()
 window.addEventListener('keydown', (e) => {
+  if(doorScene || doorWipe){
+    e.preventDefault()
+    return
+  }
   if(photo){e.preventDefault();if(!e.repeat)photoKey(e.code);return}
   if (shutdown) {
     e.preventDefault()
@@ -9358,6 +9451,7 @@ let previous = performance.now()
 function frame(now) {
   let dt = Math.min(0.09, (now - previous) / 1000)
   previous = now
+  if(doorScene){doorwayFrame(dt);requestAnimationFrame(frame);return}
   if(photo){photoFrame(dt);requestAnimationFrame(frame);return}
   multiplayer.tick(dt,inside||player(),level(player())+jump,!(inside||boot||shutdown||film||panel.open||match||cupSession||caves.active||railTrip||bus.active()||scan),ride,()=>{
     if(host!==hero)return breakLink()

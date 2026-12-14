@@ -1,5 +1,5 @@
 import { gameplayView } from './viewBounds.js'
-import {collisionBase, collisionHeight, bandsOverlap} from './collisionHeight.js'
+import {collisionBase, collisionHeight, bandsOverlap, rampOverlap} from './collisionHeight.js'
 import {openSpan, ceilingAbove} from './exteriors.js'
 import { drawbridge, freightX } from './drawbridge.js'
 import { handling, lift, aircraftMotion } from './handling.js'
@@ -10,7 +10,8 @@ import { streets } from './roads.js'
 import { outageAt } from './life.js'
 import { limit, waterRuns, freight } from './frontier.js'
 import { World, Vec2, Box, Circle } from 'planck'
-import { clear, solid, removeSolid, level, deckHeight, deckX, deckSurfaces, updateDeck, obstacles, inCanal, canal } from './layout.js'
+import { clear, solid, removeSolid, level, deckHeight, deckX, deckSurfaces, deckWidth, deckSlab, rampEntry, viaducts, crossings, obstacles, inCanal, canal } from './layout.js'
+import { opening } from './vertical.js'
 import { damageStep, drawDamage, shatter, topple } from './destruction.js'
 import { bots, cars, props, dist, fixtures, streetDetails } from './world.js'
 
@@ -114,6 +115,23 @@ export function initPhysics(onImpact, onLand = () => {}, trafficCenter) {
     wall(limit * s, 0, 2, 2 * limit)
     wall(0, limit * s, 2 * limit, 2)
   }
+  // Match the visible slab and rails. At street height the slab is a
+  // barrier only where there isn't enough room to drive below it.
+  for (const route of [...viaducts,...crossings.keys()]) {
+    const span=crossings.get(route)
+    for(let z=span?88:25;z<(span?116:189);z+=2){
+      const offset=deckWidth(route,true)/2+(span ? .08 : .22)
+      const x0=deckX(route,z), x1=deckX(route,z+2)
+      const grade=(deckHeight(z+2,route)-deckHeight(z,route))/2
+      if(grade && deckHeight(z+1,route)>.5)
+        wall((x0+x1)/2,z+1,offset*2,.12,{rampRoute:route,rail:0,underGrade:grade})
+      for(const side of [-1,1]){
+        wall((x0+x1)/2+side*offset,z+1,span ? .28 : .36,Math.hypot(x1-x0,2)+.04,{
+          rampRoute:route,rail:span ? .7 : opening(route,z+1,side) ? 0 : .86,
+        },Math.atan2(x1-x0,2))
+      }
+    }
+  }
   // Same stop lines as the hinged barrier arms. Let the solver handle yaw,
   // rebound and secondary contacts with queued traffic and loose cargo.
   for (const side of [-1,1]) {
@@ -171,6 +189,16 @@ export function initPhysics(onImpact, onLand = () => {}, trafficCenter) {
     if(!body)return
     const detail=(a?fb:fa).getUserData()
     const bottom=collisionBase(body)
+    if(detail?.rampRoute!==undefined){
+      const route=detail.rampRoute
+      const z=hit?.y ?? body.z
+      // These cross-sections catch a hull driving into a descending
+      // underside from the high-clearance side of the ramp.
+      if(detail.underGrade && (body.deck===route ||
+        (a?fa:fb).getBody().getLinearVelocity().y*detail.underGrade>=0))return contact.setEnabled(false)
+      if(!rampOverlap(detail,z,bottom,heightAt(body,a?fa:fb),body.deck))contact.setEnabled(false)
+      return
+    }
     if(detail?.sample||detail?.top||detail?.walkTop){
       const top=(hit && detail.sample?.(hit.x,hit.y)) || detail.walkTop || detail.top
       if(top!=null && bottom>=top-.025)return contact.setEnabled(false)
@@ -968,7 +996,10 @@ function liftWithClearance(car, dt) {
     const height = collisionHeight(car,z)
     const from = previous + height, to = car.altitude + height
     const blocked = ceilingAbove(point.x,point.y,from,to,.12) < Infinity ||
-      deckSurfaces(point.x,point.y).some(deck=>deck.height-.42>=from-.025 && deck.height-.42<=to)
+      deckSurfaces(point.x,point.y).some(deck=>{
+        const underside=deck.height-deckSlab(deck.route)
+        return underside>=from-.025 && underside<=to
+      })
     if (blocked) {
       car.altitude = previous
       car.lift = previousLift
@@ -992,6 +1023,18 @@ export function simulate(dt, ride, person, gas, turn, brake, closedCourse = fals
         c.speed = c.rigid.getLinearVelocity().length()
         continue
       }
+      if(c.rampDrop && c.altitude>0){
+        const drop=c.rampDrop
+        drop.velocity-=18*step
+        drop.roll+=drop.spin*step
+        drop.pitch+=drop.tilt*step
+        c.altitude=Math.max(0,c.altitude+drop.velocity*step)
+        if(c.altitude>0)continue
+        c.rampDrop=null
+        c.shake=Math.max(c.shake,Math.min(1,-drop.velocity/12))
+        c.landingSpeed=-drop.velocity
+        landing(c,c.landingSpeed)
+      }else if(c.rampDrop)c.rampDrop=null
       if (c.exploded && c.damage>=.9 && !closedCourse) {
         c.wreckTime=(c.wreckTime||0)+step
         if (c.step && !c.taken && !c.visit && c.wreckTime>30 && dist(c,observer)>110 && relocate(c,90)) {
@@ -1064,14 +1107,33 @@ export function simulate(dt, ride, person, gas, turn, brake, closedCourse = fals
         }else o.waterPoint={x:at.x,z:at.y}
       }
       suspension(o, body)
+      const previousZ=o.z
       o.x = at.x
       o.z = at.y
       if (!o.boat && (o === ride || o.deck !== undefined) && !o.altitude && !o.platform) {
-        updateDeck(o, 1.32)
-        if (o.x !== at.x) {
-          let v = body.getLinearVelocity()
-          body.setTransform(Vec2(o.x, o.z), body.getAngle())
-          body.setLinearVelocity(Vec2(v.x * 0.55, v.y * 0.94))
+        if(o.deck===undefined)o.deck=rampEntry(o.x,o.z,previousZ,false,.6)
+        if(o.deck!==undefined){
+          const height=deckHeight(o.z,o.deck)
+          const across=o.x-deckX(o.deck,o.z)
+          if(!height)o.deck=undefined
+          else if(Math.abs(across)>deckWidth(o.deck,true)/2+.34){
+            const velocity=body.getLinearVelocity()
+            const local=body.getLocalVector(velocity)
+            const grade=(deckHeight(o.z+.5,o.deck)-deckHeight(o.z-.5,o.deck))
+            o.deck=undefined
+            o.altitude=height
+            const yaw=-body.getAngle()
+            o.rampDrop={
+              velocity:velocity.y*grade,
+              roll:(o.suspension?.roll||0)-Math.atan(grade)*Math.sin(yaw),
+              pitch:(o.suspension?.pitch||0)-Math.atan(grade)*Math.cos(yaw),
+              spin:clamp(-local.x*.25,2.4),
+              tilt:clamp(-local.y*.08,1.3),
+            }
+          }else{
+            const grade=deckHeight(o.z+.5,o.deck)-deckHeight(o.z-.5,o.deck)
+            impulse(body,Vec2(0,1),-8.5*grade*step*body.getMass(),at)
+          }
         }
       }
     }
@@ -1101,9 +1163,9 @@ export function simulate(dt, ride, person, gas, turn, brake, closedCourse = fals
     const slope =
       o.deck === undefined ? 0 : Math.atan((deckHeight(o.z + 1, o.deck) - deckHeight(o.z - 1, o.deck)) / 2)
     o.g.rotation.set(
-      (o.hop ? (o.hop - .6) * .45 : o.altitude ? o.pitch || 0 : o.suspension?.pitch || 0) - slope * Math.cos(o.angle) + o.shake * 0.055 * Math.sin(clock * 31),
+      (o.hop ? (o.hop - .6) * .45 : o.rampDrop ? o.rampDrop.pitch : o.altitude ? o.pitch || 0 : o.suspension?.pitch || 0) - slope * Math.cos(o.angle) + o.shake * 0.055 * Math.sin(clock * 31),
       o.angle,
-      (o.hop ? -o.turn * .55 : o.altitude ? o.bank || 0 : o.suspension?.roll || 0) -
+      (o.hop ? -o.turn * .55 : o.rampDrop ? o.rampDrop.roll : o.altitude ? o.bank || 0 : o.suspension?.roll || 0) -
         slope * Math.sin(o.angle) +
         o.shake * 0.065 * Math.cos(clock * 23) +
         (o.bike ? clamp(-o.rigid.getAngularVelocity() * o.speed * .022, .48) : 0),

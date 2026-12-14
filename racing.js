@@ -2,7 +2,7 @@ import { stage, streetCourse, personalColor, replayCar } from './midnight.js'
 import * as T from 'three'
 import { deckX, level } from './layout.js'
 import { limit, rallyCourse } from './frontier.js'
-import { radarArrow, radarMarker, radarPulse } from './radarPaint.js'
+import { inkRadar, radarArrow, radarLine, radarMarker, radarPulse } from './radarPaint.js'
 
 export const races = [
   {
@@ -252,7 +252,7 @@ export function racePreview(canvas, race) {
 }
 
 export function raceMap(canvas, atlas, race, player, yaw, ghosts, pulse) {
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d',{willReadFrequently:true})
   const radius = canvas.width / 2
   const scale = radius / (race.deck === undefined ? 112 : 80)
   ctx.save()
@@ -266,20 +266,8 @@ export function raceMap(canvas, atlas, race, player, yaw, ghosts, pulse) {
   ctx.globalAlpha = 0.46
   ctx.drawImage(atlas, -limit, -limit, limit * 2, limit * 2)
   ctx.globalAlpha = 1
-  ctx.lineJoin = 'bevel'
-  ctx.lineCap = 'butt'
-  ctx.beginPath()
-  for (const p of race.path) ctx.lineTo(p.x, p.z)
-  ctx.lineWidth = 3.5 / scale
-  ctx.strokeStyle = '#070922'
-  ctx.stroke()
-  ctx.lineWidth = 1.5 / scale
-  ctx.strokeStyle = '#657699'
-  ctx.stroke()
-  ctx.beginPath()
-  for (const p of race.path) if (p.length >= race.course[race.index - 1].along) ctx.lineTo(p.x, p.z)
-  ctx.strokeStyle = '#ffcb47'
-  ctx.stroke()
+  radarLine(ctx,race.path,'#657699')
+  radarLine(ctx,race.path.filter(p=>p.length>=race.course[race.index-1].along),'#ffcb47')
 
   function dot(point, color, size) {
     radarMarker(ctx,point,'#070922',size/4+1)
@@ -290,14 +278,7 @@ export function raceMap(canvas, atlas, race, player, yaw, ghosts, pulse) {
     dz = race.target.z - player.z
   const edge = Math.min(1, (radius - 7) / (Math.hypot(dx, dz) * scale))
   const next = { x: player.x + dx * edge, z: player.z + dz * edge }
-  ctx.setLineDash([2/scale, 1/scale])
-  ctx.strokeStyle = '#fff'
-  ctx.lineWidth = 1/scale
-  ctx.beginPath()
-  ctx.moveTo(player.x, player.z)
-  ctx.lineTo(next.x, next.z)
-  ctx.stroke()
-  ctx.setLineDash([])
+  radarLine(ctx,[player,next],'#fff',true)
   radarMarker(ctx,next,'#ffdc39',4,true)
   radarMarker(ctx,next,'#16122c',1.5,true)
   // Offset rivals to either side and the personal marker behind the arrow.
@@ -316,6 +297,7 @@ export function raceMap(canvas, atlas, race, player, yaw, ghosts, pulse) {
   radarPulse(ctx,radius,radius,pulse)
   radarArrow(ctx,radius,radius,yaw-(player.angle ?? player.g.rotation.y))
   ctx.restore()
+  inkRadar(ctx,canvas.width)
 }
 
 // A checkered road stripe at the start and finish, with luminous posts at each gate.

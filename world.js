@@ -148,6 +148,25 @@ function shade(g, w, h) {
   return m
 }
 const textures = new Map()
+const doorLeaf = new T.BoxGeometry(.94,2.96,.14)
+const doorFinishes=[0x38536b,0x44647a].map(color=>new T.MeshBasicMaterial({color}))
+export function slidingEntrance(parent,x,y,z,yaw=0) {
+  const frame=new T.Group()
+  frame.position.set(x,y,z)
+  frame.rotation.y=yaw
+  for(const finish of doorFinishes){
+    const leaf=new T.Mesh(doorLeaf,finish)
+    leaf.position.y=1.48
+    frame.add(leaf)
+  }
+  parent.add(frame)
+  openEntrance(frame,0)
+  return frame
+}
+export function openEntrance(frame,amount) {
+  frame.children[0].position.x=-.48-.87*amount
+  frame.children[1].position.x=.48+.87*amount
+}
 function panel(g, x, y, z, w, h, color, label, r = 0, type = 'sign') {
   const aspect = Math.round(w / h * 100) / 100
   const key = JSON.stringify([color,label,type,aspect])
@@ -300,7 +319,6 @@ function building(x, z, id, sx = 1, sz = 1, kind = 0, turn = 0) {
     box(0, 1.65, 9.8, 2.5, 3.3, 0.28, ink)
     box(0, 1.6, 9.96, 2.2, 3.2, 0.08, accent)
     box(0, 1.6, 10.02, 2, 3.1, 0.07, dark)
-    box(0, 1.6, 10.08, 0.04, 3.1, 0.08, accent)
     const marquee = panel(
       side,
       0,
@@ -345,6 +363,7 @@ function building(x, z, id, sx = 1, sz = 1, kind = 0, turn = 0) {
     const offsets = [0]
     for (const part of parts) offsets.push(offsets.at(-1) + part.index.count)
     const facade = finish(side)
+    const entrance=slidingEntrance(side,0,.1,10.17)
     for (const pane of panes) {
       pane.start = offsets[pane.start]
       pane.end = offsets[pane.end]
@@ -358,7 +377,7 @@ function building(x, z, id, sx = 1, sz = 1, kind = 0, turn = 0) {
       color: new T.Color(accent),
       block,
     })
-    if (j % 2) vacant.push({ block, side, marquee, dx, dz,
+    if (j % 2) vacant.push({ block, side, marquee, dx, dz, entrance,
       x: x + dx * (10 * sx + 1.65), z: z + dz * (10 * sx + 1.65) })
     if (!(j % 2) && Math.abs(x) < 237)
       places.push({
@@ -367,6 +386,7 @@ function building(x, z, id, sx = 1, sz = 1, kind = 0, turn = 0) {
         name,
         id,
         block,
+        entrance,
         front: j === 0,
       })
   }
@@ -1579,6 +1599,7 @@ export function furnish(place) {
   const color = place.color || [pink, cyan, blue, violet, cyan, gold, pink, '#21fac1', cyan][place.id]
   const roof = roofs.find(r => r.entry && r.block === place.block)
   room.userData.plan = floorPlan(place,room,roof,{box,finish,panel,glow},color)
+  room.userData.entrance=slidingEntrance(room,0,0,6.35)
   if (place === den) return buildDen()
   counterDetails(place.id, color)
   finish(room)
@@ -2992,6 +3013,8 @@ box(2.5, 2.3, 0, 0.8, 0.24, 2.24, cyan)
 box(2.1, 1.35, 0, 0.3, 0.85, 1.1, violet)
 for (let i = 0; i < 3; i++) box(0.65 - i * 0.65, 0.05, 0, 0.26, 0.055, 2.2 - i * 0.5, cyan)
 finish(workshop)
+den.entrance=slidingEntrance(workshop,2.87,0,0,Math.PI/2)
+den.entrance.scale.y=.74
 panel(workshop, 2.55, 3.2, 0, 3.9, 0.94, cyan, 'CREW  //  09')
 glow(workshop, 2.3, 2.4, 0, 5, 4, cyan)
 function buildDen() {

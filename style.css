@@ -140,20 +140,41 @@ aside {
   font-size: 20px;
 }
 #radar {
+  --radar-edge: #4a788a;
   left: 36px;
   bottom: 26px;
   text-align: center;
 }
+#radar-frame {
+  width: max-content;
+  margin: auto;
+  padding: 6px;
+  background: #101e2d;
+  box-shadow: inset 0 0 0 2px var(--radar-edge), inset 0 -4px 0 #070d18;
+  clip-path: polygon(0 6px, 2px 6px, 2px 2px, 6px 2px, 6px 0,
+    calc(100% - 6px) 0, calc(100% - 6px) 2px, calc(100% - 2px) 2px,
+    calc(100% - 2px) 6px, 100% 6px, 100% calc(100% - 6px),
+    calc(100% - 2px) calc(100% - 6px), calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 6px) calc(100% - 2px), calc(100% - 6px) 100%,
+    6px 100%, 6px calc(100% - 2px), 2px calc(100% - 2px),
+    2px calc(100% - 6px), 0 calc(100% - 6px));
+}
 #mini {
-  width: 184px;
+  display: block;
+  width: 180px;
+  height: 180px;
   image-rendering: pixelated;
-  border-radius: 0;
-  border: 2px solid #426779;
-  box-shadow: 0 0 0 4px #0b1828, 4px 4px 0 4px #050b18;
 }
 #district {
-  margin-top: 16px;
-  letter-spacing: 2px;
+  margin: 6px auto 0;
+  width: max-content;
+  max-width: 192px;
+  padding: 4px 6px;
+  color: #a7f7e1;
+  background: #101e2d;
+  border-bottom: 2px solid var(--radar-edge);
+  font: 16px/1.1 var(--pixel-type);
+  text-shadow: none;
 }
 #actions {
   right: 34px;
@@ -253,16 +274,16 @@ dialog::backdrop {
 @media (prefers-reduced-motion: no-preference) {
   #panel[data-menu-motion="on"] {
     opacity: 0;
-    translate: 0 8px;
-    clip-path: inset(0 0 8px);
-    transition: opacity 115ms, translate 115ms steps(4, end), clip-path 115ms steps(4, end),
-      display 115ms allow-discrete, overlay 115ms allow-discrete;
+    translate: 0 16px;
+    clip-path: inset(0 0 16px);
+    transition: opacity 200ms steps(5, end), translate 200ms steps(5, end), clip-path 200ms steps(5, end),
+      display 200ms allow-discrete, overlay 200ms allow-discrete;
   }
   #panel[data-menu-motion="on"][open] {
     opacity: 1;
     translate: 0 0;
     clip-path: inset(0);
-    transition-duration: 155ms;
+    transition-duration: 260ms;
   }
   #panel[data-menu-motion="on"]:not([open]),
   #panel[data-menu-motion="on"]:not([open])::backdrop {
@@ -270,7 +291,7 @@ dialog::backdrop {
   }
   #panel[data-menu-motion="on"]::backdrop {
     opacity: 0;
-    transition: opacity 115ms, display 115ms allow-discrete, overlay 115ms allow-discrete;
+    transition: opacity 200ms, display 200ms allow-discrete, overlay 200ms allow-discrete;
   }
   #panel[data-menu-motion="on"][open]::backdrop {
     opacity: 1;
@@ -278,18 +299,18 @@ dialog::backdrop {
   @starting-style {
     #panel[data-menu-motion="on"][open] {
       opacity: 0;
-      translate: 0 8px;
-      clip-path: inset(0 0 8px);
+      translate: 0 16px;
+      clip-path: inset(0 0 16px);
     }
     #panel[data-menu-motion="on"][open]::backdrop {
       opacity: 0;
     }
   }
-  #panel[data-menu-motion="on"][open] #menu-title {
-    animation: menu-heading 120ms steps(3, end) both;
+  #panel[data-menu-motion="on"][open] > :is(#menu-title, .menu-body, .balloon, .map-actions) {
+    animation: menu-page 225ms steps(6, end) both;
   }
-  @keyframes menu-heading {
-    from { opacity: .35; translate: -4px 0; }
+  @keyframes menu-page {
+    from { opacity: .24; translate: 0 8px; }
     to { opacity: 1; translate: 0 0; }
   }
 }
@@ -325,9 +346,16 @@ h4 {
   #bars,
   #hud > section,
   aside,
-  #radar,
   #actions {
     zoom: 0.72;
+  }
+  #radar {
+    left: 16px;
+    bottom: 14px;
+  }
+  #mini {
+    width: 90px;
+    height: 90px;
   }
   #message {
     top: 35%;
@@ -1080,9 +1108,29 @@ body > canvas {
   box-shadow: 0 0 0 2px #426779, 0 0 0 4px #0b1828;
 }
 .city-map-canvas #city {
+  display: block;
   width: 100%;
   margin: 0;
   image-rendering: pixelated;
+}
+.region-map-label {
+  position: absolute;
+  left: clamp(54px, var(--label-x), calc(100% - 54px));
+  top: var(--label-y);
+  translate: -50% -50%;
+  max-width: 104px;
+  padding: 3px 4px;
+  border-bottom: 2px solid var(--label-ink);
+  background: #070f20;
+  color: #f3fbff;
+  font: 16px/1 var(--pixel-type);
+  text-align: center;
+  text-shadow: none;
+  pointer-events: none;
+}
+.region-map-label.capital {
+  max-width: none;
+  white-space: nowrap;
 }
 #map-player-pulse {
   position: absolute;
@@ -1165,9 +1213,18 @@ body > canvas {
   color: white;
 }
 
+#radar.racing {
+  --radar-edge: var(--y);
+}
 #radar.racing #mini {
-  width: 212px;
-  border-color: var(--y);
+  width: 208px;
+  height: 208px;
+}
+@media (max-width: 800px), (max-height: 620px) {
+  #radar.racing #mini {
+    width: 104px;
+    height: 104px;
+  }
 }
 .racing #district {
   display: none;
@@ -1221,12 +1278,6 @@ body > canvas {
   color: var(--y);
   border-color: var(--y);
 }
-@media (max-height: 700px) {
-  #radar.racing {
-    zoom: 0.76;
-  }
-}
-
 #cover #language {
   position: absolute;
   top: 4vh;
@@ -1560,3 +1611,5 @@ body:has(#shutdown:not([hidden],.impact)) > canvas {
 .altitude-marker i {
   position:absolute;top:0;left:0;border-left:1px dashed currentColor;opacity:.65;
 }
+.altitude-marker.below i {top:auto;bottom:0}
+.altitude-marker.below span {top:2px;bottom:auto}

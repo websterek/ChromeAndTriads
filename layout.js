@@ -171,15 +171,18 @@ export function deckHeight(z, route) {
   return Math.max(0, Math.min(8, (z - 25) * 0.25, (189 - z) * 0.25))
 }
 export const deckX = (route, z) => route + bend(z)
-export function onRamp(x, z, foot = false) {
+export const deckSlab = route => crossings.has(route) ? .34 : .62
+export function rampEntry(x, z, previousZ, foot = false, inset = 0) {
   return routes.find((n) => {
     const h = deckHeight(z, n)
-    return h > 0 && (h < 0.95 || crossings.has(n)) && Math.abs(deckX(n, z) - x) < deckWidth(n, foot) / 2
+    return h > 0 && deckHeight(previousZ,n)===0 &&
+      Math.abs(deckX(n,z)-x)<deckWidth(n,foot)/2-inset
   })
 }
 export function deckSurfaces(x,z,edge=0) {
   const decks=[]
   for(const route of routes){
+    if(route===160 && drawbridge.rise>.01 && Math.abs(z-102)<6)continue
     const height=deckHeight(z,route)
     if(height>0 && Math.abs(x-deckX(route,z))<deckWidth(route,true)/2-edge)
       decks.push({route,height})
@@ -189,14 +192,7 @@ export function deckSurfaces(x,z,edge=0) {
 export function level(o) {
   return (o.supportY || 0) + (o.deck === undefined ? o.bridgeHeight || 0 : deckHeight(o.z, o.deck)) + (o.altitude || 0)
 }
-export function updateDeck(o, margin) {
-  const previous = o.deck
-  if (o.deck === undefined) o.deck = onRamp(o.x, o.z, !o.type)
-  else if (!deckHeight(o.z, o.deck)) o.deck = undefined
-  if (o.deck !== undefined) {
-    const center = deckX(o.deck, o.z),
-      width = deckWidth(o.deck, !o.type) / 2 - margin
-    o.x = Math.max(center - width, Math.min(center + width, o.x))
-  }
-  return previous !== o.deck
+export function updateDeck(o, previousZ, inset) {
+  if(o.deck===undefined)o.deck=rampEntry(o.x,o.z,previousZ,!o.type,inset)
+  else if(!deckSurfaces(o.x,o.z).some(surface=>surface.route===o.deck))o.deck=undefined
 }

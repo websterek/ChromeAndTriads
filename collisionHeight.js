@@ -1,4 +1,5 @@
-import {level} from './layout.js'
+import {deckHeight, deckSlab, level} from './layout.js'
+import {drawbridge} from './drawbridge.js'
 
 export function collisionBase(body) {
   return level(body) + (body.tumble?.lift || 0)
@@ -20,4 +21,12 @@ export function collisionHeight(body, length) {
 
 export function bandsOverlap(bottom, height, otherBottom, otherHeight) {
   return bottom + height > otherBottom + .025 && otherBottom + otherHeight > bottom + .025
+}
+
+export function rampOverlap(detail,z,bottom,height,deck) {
+  const route=detail.rampRoute
+  if(route===160 && drawbridge.rise>.01 && Math.abs(z-102)<6)return false
+  const surface=deckHeight(z,route)
+  const slab=deckSlab(route)
+  return bandsOverlap(deck===route?surface:bottom,height,surface-slab,slab+detail.rail)
 }
