@@ -24,6 +24,7 @@ export function pixelPass(renderer) {
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2)
   const size = new T.Vector2()
   const anchor = new T.Vector3()
+  const entrance = new T.Vector3()
   const material = new T.ShaderMaterial({
     uniforms: {
       ...lightingUniforms(),
@@ -32,6 +33,8 @@ export function pixelPass(renderer) {
       coverFrame: { value: null },
       coverDepth: { value: null },
       covered: { value: false },
+      entranceCutaway: { value: new T.Vector3() },
+      entranceWeight: { value: 0 },
       size: { value: size },
       depthSpan: { value: 1 },
       stride: { value: 0 },
@@ -50,6 +53,8 @@ export function pixelPass(renderer) {
  uniform vec2 size;
  uniform float stride,depthSpan,inkDepth,altitude;
  uniform vec3 flightMark;
+ uniform vec3 entranceCutaway;
+ uniform float entranceWeight;
  // Ordered thresholds sampled on the logical pixel grid, never on a timer.
  float dither(vec2 p){
    ivec2 cell=ivec2(p*size)&3;
@@ -146,7 +151,13 @@ export function pixelPass(renderer) {
    float front=texelFetch(coverDepth,ivec2(pixel),0).r;
    if(front<z){
      vec4 wall=texelFetch(coverFrame,ivec2(pixel),0);
-     rgb=mix(rgb,shadePixel(coverFrame,coverDepth,p,wall.rgb,front),wall.a);
+     float alpha=wall.a;
+     if(entranceCutaway.z>0.){
+       float radius=length((p-entranceCutaway.xy)*size);
+       float cut=entranceWeight*(1.-smoothstep(.42*entranceCutaway.z,entranceCutaway.z,radius));
+       if(cut>(dither(p)+.5))alpha*=.24;
+     }
+     rgb=mix(rgb,shadePixel(coverFrame,coverDepth,p,wall.rgb,front),alpha);
    }
  }
  gl_FragColor=vec4(clamp(floor(rgb*95.+.5+dither(p)*.55)/95.,0.,1.),1.);
@@ -192,7 +203,7 @@ export function pixelPass(renderer) {
       u.numLights.value = u.numBoxes.value = u.wetness.value = 0
       if (enabled && city) city(u, focus, wetness, time)
     },
-    draw(scene, view, faults, rect, foreground) {
+    draw(scene, view, faults, rect, foreground, doorway) {
       const uniforms = material.uniforms
       const target = rect ? inset : buffer
       if (rect) {
@@ -237,6 +248,13 @@ export function pixelPass(renderer) {
         anchor.set(0, 0, 0).project(view)
         projection[12] += (2 * Math.round((anchor.x * size.x) / 2)) / size.x - anchor.x
         projection[13] += (2 * Math.round((anchor.y * size.y) / 2)) / size.y - anchor.y
+      }
+      const cutaway=uniforms.entranceCutaway.value
+      cutaway.z=0
+      if(doorway && snap){
+        entrance.set(doorway.x,doorway.y,doorway.z).project(view)
+        cutaway.set((entrance.x+1)*.5,(entrance.y+1)*.5,2.7*size.y/(view.top-view.bottom))
+        uniforms.entranceWeight.value=doorway.weight
       }
       renderer.render(scene, view)
       uniforms.covered.value = !!foreground?.children.length

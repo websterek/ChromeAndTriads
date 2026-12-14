@@ -5,6 +5,7 @@ import {campaignSaves} from './campaignSaves.js'
 import {destructibleSites} from './destructibleSites.js'
 import {animationTime, steppedAnimation, renderUpperBody} from './animationCadence.js'
 import {altitudeCues} from './altitudeCues.js'
+import {canEnter, entrancePoint, entranceView} from './entranceView.js'
 import {collapse} from './defeat.js'
 import {motorPool,registrations} from './vehicleMarket.js'
 import { zeroDay } from './zeroDay.js'
@@ -5083,7 +5084,7 @@ function action(run = false) {
     if(parcel)return parcel
     if(host.role==='Weaver'){
       const door=nearest(places,host)
-      if(dist(door,host)<3.15){
+      if(canEnter(door,host)){
         if(run)playDoor(door,true)
         return 'Enter '+door.name
       }
@@ -5113,13 +5114,13 @@ function action(run = false) {
     }
   }
   if (!ride && !host.machine && !host.upper && host.deck === undefined) {
-    const shop = nearest(stores,p)
-    if (shop && dist(shop,p)<2.9) {
+    const shop = nearest(stores,p,o=>canEnter(o,p,2.9))
+    if (shop) {
       if (run) playDoor(shop,true)
       return (language === 'pl' ? 'Wejdź do ' : 'Enter ') + shop.name + ' • ' + tr(shop.brand.kind)
     }
   }
-  if (!ride && dist(p, den) < 2.9) {
+  if (!ride && canEnter(den,p,2.9)) {
     if (run) playDoor(den,true)
     return 'Enter Night Crew garage'
   }
@@ -5166,8 +5167,8 @@ function action(run = false) {
     if (run) outpost(stop)
     return 'Use ' + stop.site + ' relay'
   }
-  let door = nearest(places, p)
-  if (dist(p, door) < 3.15) {
+  const door = nearest(places,p,o=>canEnter(o,p))
+  if (door) {
     if (run) playDoor(door,true)
     return 'Enter ' + door.name
   }
@@ -7902,14 +7903,15 @@ function updateDirections(p, t) {
   }
   const clearance = ride ? 1.5 : 0.5
   const reach = ride ? 5 : 3.2
+  const destination=entrancePoint(t)
   routeJoin = joinDirections(p, clearance, reach)
   if (routeTarget !== t || routeDriver !== p ||
-      (time >= nextRoute && (!routeJoin || !routeEnd || dist(t, routeEnd) > 4))) {
-    directions = pathTo(p, t, !!ride, null, Infinity, !host.machine&&fieldJobs.crossing())
+      (time >= nextRoute && (!routeJoin || !routeEnd || dist(destination, routeEnd) > 4))) {
+    directions = pathTo(p, destination, !!ride, null, Infinity, !host.machine&&fieldJobs.crossing())
     nextRoute = time + (ride ? 0.22 : 0.35)
     routeTarget = t
     routeDriver = p
-    routeEnd = { x: t.x, z: t.z }
+    routeEnd = { x: destination.x, z: destination.z }
     routeCursor = 0
     routeJoin = joinDirections(p, clearance, reach)
   }
@@ -7949,6 +7951,8 @@ function navigate(p, t) {
   guidance.instanceMatrix.needsUpdate = true
 }
 const drawAltitudeCues = altitudeCues($('altitude-cues'))
+const drawEntrance=entranceView($('entrance-cue'))
+const entrances=[...places,...stores,den]
 const renderAnimation = steppedAnimation()
 const renderDialogue = steppedAnimation()
 const renderDoorway = steppedAnimation()
@@ -8029,8 +8033,18 @@ function draw(dt = 0, teach = true) {
   drawActors(p, Math.max(49,reach), gameplayView)
   const subjectY=p.g?.position.y ?? (level(p)+jump)
   const conditions=weatherAt(p)
+  let doorway=null
+  const revealAllowed=!inside&&!ride&&!scan&&!shutdown&&!doorScene&&!doorWipe&&!boarding&&!railTrip&&!bus.active()&&
+    !sprint&&!cupSession&&!photo&&subjectY<.3
+  if(revealAllowed){
+    const objective=goal()
+    doorway=entrances.includes(objective)&&dist(objective,p)<38?objective:
+      nearest(entrances,p,o=>dist(entrancePoint(o),p)<13 && (!host.machine || host.role==='Weaver'&&places.includes(o)))
+  }
+  const entrancePrompt=doorway?action():undefined
+  const doorReveal=drawEntrance(camera,p,doorway,entrancePrompt||'',tr)
   cull(scopeActive()?{x:p.x+scopeOffset.x,z:p.z+scopeOffset.y}:p,vista,dt,subjectY,camera,inside?null:p,
-    conditions.haze,weather.read(0).flakes)
+    conditions.haze,weather.read(0).flakes,doorReveal)
   fadeCover(inside?null:p,subjectY,dt,camera,landmarks)
   if (!inside && !cupSession && !scan) {
     for(const o of bots)if(o.g?.visible && time<o.scorchedUntil && time>=o.emberAt){
@@ -8113,7 +8127,7 @@ function draw(dt = 0, teach = true) {
   pixels.lighting(data.enhanced,inside?null:cityLights,p,rain.visible?conditions.rain:0,time,level(p)+jump)
   emergencies.draw(p, inside || cupSession || sprint)
   if(shutdown)shutdown.pose(shutdown.steady?1.4:animationTime(shutdown.elapsed),camera)
-  const render = () => renderCover(() => pixels.draw(scene, camera, inside ? null : life.faults, null, foreground))
+  const render = () => renderCover(() => pixels.draw(scene, camera, inside ? null : life.faults, null, foreground, doorReveal))
   if (shutdown || scan) render()
   else if (doorScene) renderDoorway(doorScene.elapsed,[host],[],[],render)
   else renderAnimation(time, bots, cars, props, heading===null ? render : () => renderUpperBody(host.g,heading,render),activeStrike()?null:host)
@@ -8121,7 +8135,7 @@ function draw(dt = 0, teach = true) {
   life.draw(p, camera, inside || scan || cupSession || (jade && data.jade.step===0))
   if (scan) inspector.render(dt)
   drawAltitudeCues(camera, p, [...vehiclesAndCargo, ...bots.filter(o => o.toss)], ride ? 0 : jump, !!(inside || scan || film || railTrip))
-  hud(race)
+  hud(race,entrancePrompt)
   if(teach)guideFrame(dt)
 }
 // Render static roads once. The minimap only needs the area around the player.
@@ -8615,12 +8629,12 @@ function combatHud() {
   if(hit?.source && i<6)mark($('danger'+i++),hit.source.x,hit.source.y,hit.source.z,'▼ HIT FROM HERE')
   for(;i<6;i++)$('danger'+i).hidden=true
 }
-function hud(race) {
+function hud(race,localPrompt) {
   combatHud()
   if (scan) return
   let p = player(),
     t = railTrip?null:goal(),
-    prompt = railTrip||cupSession||sprint?'':action()
+    prompt = railTrip||cupSession||sprint?'':localPrompt??action()
   let text = (id, val) => {
     const el = $(id)
     if (el.sourceText === val && el.sourceLocale === language) return

@@ -92,7 +92,7 @@ export function buildingView(scene) {
       T.MathUtils.damp(b.opacity, target, target < b.opacity ? 17 : 8, dt)
     return Math.abs(opacity - target) < .004 ? target : opacity
   }
-  function update(camera, ray, p, y, dt) {
+  function update(camera, ray, p, y, dt, door) {
     bounds.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const margin = p?.type ? 2.5 : 0.9
     const outer = margin + 1.6 + Math.abs(p?.speed || 0) * 0.09
@@ -109,7 +109,10 @@ export function buildingView(scene) {
         !p || b.wall && (building === b.wall || (p.upper?.block === b.wall && y >= p.upper.h))
           ? 1
           : T.MathUtils.lerp(0.22, 1, visibility(b, p, y, ray, margin, outer))
-      apply(b,nextOpacity(b,target,dt))
+      // Route the obstructing surface through the foreground pass. It stays
+      // almost opaque outside the doorway's small screen-space cutaway.
+      const doorway=door && visibility(b,door,door.y,ray,0,.4)<.8
+      apply(b,nextOpacity(b,doorway?Math.min(.975,target):target,dt))
     }
   }
 

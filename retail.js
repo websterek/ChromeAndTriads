@@ -54,9 +54,12 @@ export function tenants(candidates, avoid, dist) {
     for (let k = 0; k < 3; k++) {
       const brand = brands[k * 3 + ((i + k) % 3)]
       const target = { x: col * 152, z: row * 152 }
+      // Favor an entrance visible from the fixed street camera while
+      // keeping the trade near its intended district.
+      const score=o=>dist(o,target)+(o.dx*.39+o.dz*.92<0?24:0)
       const door = pool
         .filter((o) => shops.every((s) => s.block !== o.block && dist(s, o) > 30))
-        .sort((a, b) => dist(a, target) - dist(b, target))[0]
+        .sort((a, b) => score(a) - score(b))[0]
       if (!door) continue
       shops.push({ ...door, ...trades[brand.kind], name: brand.name, brand, front: door.dx > 0 })
     }

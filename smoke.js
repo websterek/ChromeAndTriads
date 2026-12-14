@@ -4439,6 +4439,8 @@ directory();choose(2);choose(1)
 assert(pin.brand.styles.includes(4))
 pin=null
 for(const shop of stores){
+  const insideWall={x:shop.x-shop.dx*2.7,z:shop.z-shop.dz*2.7}
+  assert(!canEnter(shop,insideWall,2.9),'A nearby shop cannot be entered through its facade')
   place(hero,shop.x,shop.z)
   assert(action().includes(shop.name),shop.name+' at '+shop.x+','+shop.z+' '+action())
   action(true)

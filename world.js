@@ -319,6 +319,10 @@ function building(x, z, id, sx = 1, sz = 1, kind = 0, turn = 0) {
     box(0, 1.65, 9.8, 2.5, 3.3, 0.28, ink)
     box(0, 1.6, 9.96, 2.2, 3.2, 0.08, accent)
     box(0, 1.6, 10.02, 2, 3.1, 0.07, dark)
+    if(!(j%2)){
+      for(const s of [-1,1])box(s*1.12,1.52,10.22,.13,2.95,.09,accent)
+      for(let step=0;step<3;step++)box(0,.045,10.52+step*.34,1.65-step*.41,.025,.13,accent)
+    }
     const marquee = panel(
       side,
       0,
@@ -769,7 +773,7 @@ const road = new T.ShaderMaterial({
 const floor = new T.Mesh(new T.PlaneGeometry(2*limit+180, 2*limit+180), road)
 floor.rotation.x = -Math.PI / 2
 scene.add(floor)
-export function cull(p, vista = 0, dt = 0, y = p.altitude || 0, view = camera, subject=p, haze=0, snow=0) {
+export function cull(p, vista = 0, dt = 0, y = p.altitude || 0, view = camera, subject=p, haze=0, snow=0,door=null) {
   floor.visible = !room.visible
   const density=room.visible?0:haze
   scene.fog.near = skylinePadding + 51 + 22 * vista - density * 28
@@ -797,7 +801,7 @@ export function cull(p, vista = 0, dt = 0, y = p.altitude || 0, view = camera, s
     if (c) v.set(c.x, c.z, -Math.sin(c.angle), -Math.cos(c.angle))
     else v.set(0, 0, 0, 0)
   })
-  buildings.update(view, road.uniforms.viewRay.value, subject, y, dt)
+  buildings.update(view, road.uniforms.viewRay.value, subject, y, dt, door)
   for (let l of lights) if (dist(l, p) < 49 && (p.x - l.x) * l.dx + (p.z - l.z) * l.dz > -7) close.push(l)
   close.sort((a, b) => dist(a, p) - dist(b, p))
   const signBoundary=Math.min(49,close[16]?dist(close[16],p):49)
@@ -930,6 +934,7 @@ export function openRetail(avoid,fixture) {
       box(u, 1.47, 10.16, 0.22, 2.95, 0.22, color)
       fixture(x+dx*10.16*sx+dz*u*sz,z+dz*10.16*sx-dx*u*sz,.22*sz,.22*sx,yaw,2.95)
     }
+    for(let step=0;step<3;step++)box(0,.047,10.52+step*.34,1.65-step*.41,.025,.13,color)
     finish(side)
     const mat = panel(scene, store.x, 0.09, store.z, 3.1, 1.28, color, brand.kind.toUpperCase(), 0, 'paint')
     mat.rotation.set(-Math.PI / 2, Math.atan2(dx, dz), 0, 'YXZ')
@@ -3018,6 +3023,7 @@ for (let i = 0; i < 3; i++) box(0.65 - i * 0.65, 0.05, 0, 0.26, 0.055, 2.2 - i *
 finish(workshop)
 den.entrance=slidingEntrance(workshop,2.87,0,0,Math.PI/2)
 den.entrance.scale.y=.74
+den.approach={x:den.x+3.45,z:den.z}
 panel(workshop, 2.55, 3.2, 0, 3.9, 0.94, cyan, 'CREW  //  09')
 glow(workshop, 2.3, 2.4, 0, 5, 4, cyan)
 function buildDen() {
