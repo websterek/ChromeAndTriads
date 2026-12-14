@@ -76,7 +76,7 @@ export const junctions = (() => {
   return sites
 })()
 
-export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spend, scatter }) {
+export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spend, scatter, voice }) {
   const sites = junctions.map(({ x, z }, i) => {
     const mounted = i%3===0
     const g = cabinet(mounted)
@@ -689,7 +689,8 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
   function draw(p, camera, hidden) {
     let used = 0
     for (let i = bubbles.length - 1; i >= 0; i--) {
-      const { o, end, line, urgent } = bubbles[i]
+      const bubble=bubbles[i]
+      const { o, end, line, urgent } = bubble
       if (end < now || !o.g) {
         bubbles.splice(i, 1)
         continue
@@ -698,6 +699,10 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
       const v = new T.Vector3(o.x, level(o)+3.35, o.z).project(camera)
       if (Math.abs(v.x) > 0.7 || Math.abs(v.y) > 0.65) continue
       const label = labels[used++]
+      if(!bubble.spoken && !urgent && dist(o,p)<9){
+        bubble.spoken=true
+        voice?.(o,line)
+      }
       label.className = urgent ? 'remark alarm' : 'remark'
       label.textContent = tr(line)
       label.style.left = (v.x + 1) * 50 + '%'

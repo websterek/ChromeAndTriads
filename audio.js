@@ -149,14 +149,17 @@ export function soundtrack(settings) {
   }
   function play(pattern) {
     if(!audible())return
+    const start=ctx.currentTime
+    mix.burst(190,.58,.23,67)
     pattern.forEach((key,i)=>{
-      const hz=[0,329.63,392,493.88][key]
+      const hz=[0,164.81,196,246.94][key]
       if(!hz)return
-      const t=ctx.currentTime+i*.25
-      mix.note(hz,.61,.22,'sine',t)
-      mix.note(hz*2.008,.28,.078,'sine',t)
-      mix.note(hz*3,.11,.046,'sine',t)
-      if(i%4===0)mix.note(hz/4,.71,.146,'sine',t)
+      const t=start+i*.29
+      mix.note(hz,.67,.19,'triangle',t,hz,0,.033)
+      mix.note(hz*1.996,.45,.083,'triangle',t+.012,hz*2,-.42,.042)
+      mix.note(hz*2.005,.43,.075,'sine',t+.017,hz*2,.42,.032)
+      mix.note(hz*3.007,.19,.037,'sine',t)
+      if(i===0||i===pattern.length-1)mix.note(hz/4,.69,.19,'sine',t)
     })
   }
   function horn(side=0) {
@@ -214,5 +217,11 @@ export function soundtrack(settings) {
     else mix.burst(2400,.25,.22,1150)
     mix.burst(8100,.09,.11,6600)
   }
-  return {unlock,tick,now:()=>mix?.station.now(),skip:()=>mix?.station.skip(settings.radio),tone,contact,play,drum,boost,horn,cry,breakage}
+  function speak(speaker,line,channel){
+    if(audible())mix.voice.speak(speaker,line,channel)
+  }
+  function silenceVoice(channel){
+    mix?.voice.stop(channel)
+  }
+  return {unlock,tick,now:()=>mix?.station.now(),skip:()=>mix?.station.skip(settings.radio),tone,contact,play,drum,boost,horn,cry,breakage,speak,silenceVoice}
 }

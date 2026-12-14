@@ -58,7 +58,7 @@ export function line(
     witness,
     life,
     track,
-    neighborhood,cityNet,
+    neighborhood,cityNet,leads,
     briefing,
     timetable,
     contract,
@@ -310,6 +310,7 @@ export function line(
     )
     options.push(['THE BLOCK   /   Neighborhood',neighborhood,['home','Payroll heist, housing, banking, Nix & photo mode']])
     if (job) options.push(['Resume  /  ' + job.type, () => track(null), ['play', job.target.name]])
+    options.push(['District leads',leads,['radio','Read outpost signals and other local requests']])
     screen(
       'Nightline',
       '<b>' + portrait('VALE') + 'VALE　 /　 NIGHT CREW　　 ▂▄▆</b><small>' +

@@ -1,4 +1,6 @@
 import { player } from './radio.js'
+import {themeIndex} from './channels.js'
+import {dialogueVoice} from './voice.js'
 
 const clamp = x=>Math.max(0,Math.min(1,x))
 const levels=[0,.29,.62,1]
@@ -25,6 +27,7 @@ export function mixer(ctx,settings) {
   const master=gain(limiter,level(settings.volume))
   const score=gain(master,0), street=gain(master,0), effects=gain(master,level(settings.effects,3))
   const station=player(ctx,score)
+  const voice=dialogueVoice(ctx,effects)
   function noise(seconds,channels,curve=()=>1){
     const length=Math.floor(ctx.sampleRate*seconds)
     const b=ctx.createBuffer(channels,length,ctx.sampleRate)
@@ -149,10 +152,13 @@ export function mixer(ctx,settings) {
         streetPulse(690,.98,.46*strength,side,0,.24)
       }
     }
-    const radio=settings.radio
-    station.tick(radio,clamp((heat-10)/26))
-    const duck=scene.puzzle?0:paused?(scene.cinematic?.36:0):scene.dialogue?.48:1
-    update(score.gain,radio?level(settings.music)*.87*duck:0,paused?.085:.23)
+    const authoredScore=scene.title||scene.cinematic
+    const musicLevel=level(settings.music)
+    const channel=musicLevel?(authoredScore?themeIndex:settings.radio):0
+    const intensity=scene.title ? .16 : scene.cinematic ? .38 : clamp((heat-10)/26)
+    station.tick(channel,intensity)
+    const duck=scene.puzzle?0:scene.title ? .94 : scene.cinematic ? .44 : paused ? 0 : scene.dialogue ? .48 : 1
+    update(score.gain,channel?musicLevel*.87*duck:0,paused?.085:.23)
   }
   function streetPulse(hz,duration,amp,side,delay=0,attack=.005){
     const t=ctx.currentTime+delay
@@ -165,5 +171,5 @@ export function mixer(ctx,settings) {
     src.connect(f)
     src.start(t,random(),duration)
   }
-  return { tick, station, note, burst, random, effects, gain, filter }
+  return { tick, station, note, burst, random, effects, gain, filter, voice }
 }

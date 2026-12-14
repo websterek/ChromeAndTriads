@@ -46,6 +46,15 @@ const presence={
 const targets={0:'dig',5:'brute',8:'detective',9:'janitor',10:'vane',12:'kite',13:'sterling'}
 const opposition={1:['lotus','watch'],6:['torq'],15:['samurai','twin'],17:['guard','loyal'],18:['kael']}
 const parts=['Crimson right arm','Hydraulic legs','Micro-fusion torso','Tactical head']
+const orders=[
+  'Tweak needs the dock guards distracted while he copies the auction records. A dock chassis can get you past the checkpoint.',
+  'The auction records lead to the buyers. Tweak can decode them at the workshop and fit the tools you need to reach them.',
+  'Big Torq bought your right arm. Getting it back gives you a plasma weapon to use in a borrowed chassis.',
+  'Vane locked your legs in the evidence vault. Follow the precinct’s chain of access to reach them.',
+  'Lady Silicone put your torso on display. Sterling’s invitation is your way onto the casino floor.',
+  'Kael has your head and the crew’s backup keys. Recover them before he destroys the evidence.',
+  'The core recovery is complete. You can take local contracts or contest syndicate turf from the journal.',
+]
 const goods=['Liquid Gold','Black Ice','Zero-Day Chips','Virgin Silicon']
 const recaps=[
   [0,'Betrayed at the docks','Kael-Zero betrayed Vex and sold off his body. Tweak rescued Vex’s surviving core. Vex needs a body to borrow and a way to find the buyers.'],
@@ -473,13 +482,15 @@ export function zeroDay(data,a){
     return current()[3]
   }
   function objective(){
-    if(a.atHome())return {title:'Leave Wrench-Monkey’s Loft',hint:a.host().altitude>0?'Take the lift down to the garage':'Exit the garage and follow the gold marker'}
+    const why=orders[chapter()]
+    if(a.atHome())return {title:'Leave Wrench-Monkey’s Loft',hint:a.host().altitude>0?'Take the lift down to the garage':'Exit the garage and follow the gold marker',why}
     return {title:d.step===20&&d.raid==null?'New Kowloon-7':goal()?.name||current()[2],
-      hint:d.emp?'Safe disabled • Strike Kael with X':d.raid!=null?(d.ghost?'Civilian only • ':'')+'E to take '+regions[d.raid]:stepHint()}
+      hint:d.emp?'Safe disabled • Strike Kael with X':d.raid!=null?(d.ghost?'Civilian only • ':'')+'E to take '+regions[d.raid]:stepHint(),why}
   }
   function journal(){
     const next=objective()
     const active=a.hasJob()
+    const relay=a.relayTracked()
     const known=recaps.filter(([step])=>step<=d.step)
     const recap=known.at(-1)[2]
     const openRecap=()=>{
@@ -500,9 +511,13 @@ export function zeroDay(data,a){
       a.route()
       save()
     },['job','Choose a district to contest']])
+    if(a.relayKnown())buttons.push(['Lost Frequency',()=>a.relayBrief(undefined,journal),
+      ['radio',a.relayProgress()+'/4 • '+(relay?relay.site:'Trace the old outpost broadcasts')]])
+    buttons.push(['Communicator',a.comms,['mail','Read campaign orders and discover district leads','P']])
     const recovered=parts.filter((p,i)=>d.step>=[8,12,16,20][i])
     menu('Mission journal','<section class="jade-next"><small>'+chapters[chapter()]+'</small><h3>'+next.title+'</h3><p>'+
-      next.hint+'</p></section><p>'+recap+'</p>'+(active?'<p><strong>Active job</strong> · '+active+'</p>':'')+
+      next.hint+'</p><p>'+next.why+'</p></section><p>'+recap+'</p>'+(active?'<p><strong>Active job</strong> · '+active+'</p>'
+        :relay?'<p><strong>Tracked district lead</strong> · Lost Frequency • '+relay.site+'</p>':'')+
       (d.step>=4?'<p>Chassis recovered '+recovered.length+' / '+parts.length+(recovered.length?' · '+recovered.join(', '):'')+'</p>':''),
       buttons,'jade-journal')
   }

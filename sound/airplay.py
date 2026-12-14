@@ -1,15 +1,15 @@
 """Original New Kowloon-7 broadcast masters. Run python3 sound/airplay.py."""
-from score import SR, TAU, clock, env, export, filt, hz, fftconvolve, np
+from score import SR, TAU, clock, env, export, filt, hz, fftconvolve, machine, np, signature
 
 # name, tempo, arrangement, eight-bar changes (root and quality), two lead phrases
 songs = [
  ('afterburn',116,'wave','33m 29M 36M 31s 33m 29M 38m 40d',
   [76,72,69,67,69,72,71,67],[81,79,76,74,72,71,69,71]),
- ('paper-moon',76,'glass','35m 31M 40m 33s 38M 35m 37h 30d',
+ ('paper-moon',94,'glass','35m 35m 31m 30h 36M 35m 36M 30d',
   [78,74,73,71,69,66,69,73],[83,81,78,74,76,73,71,70]),
- ('steam-tables',87,'hop','38m 31d 36M 33m 38m 31d 40m 33d',
+ ('steam-tables',100,'hop','38m 38m 34M 39h 31m 38m 39M 33d',
   [69,72,76,74,71,69,67,64],[76,79,83,81,76,74,72,70]),
- ('rent-due',94,'hop','34M 33m 31m 36d 29M 38m 31m 36d',
+ ('rent-due',108,'hop','33m 33m 34M 31m 33m 29M 34h 28d',
   [65,69,72,70,69,67,64,60],[77,76,72,69,67,65,64,62]),
  ('slag-line',136,'forge','29m 29m 29m 30M 29m 36s 32M 30M',
   [53,60,65,60,56,53,54,60],[65,68,72,77,75,72,68,66]),
@@ -19,9 +19,9 @@ songs = [
   [77,73,72,70,68,65,68,72],[82,80,77,75,73,72,70,68]),
  ('fast-mail',164,'break','36m 32M 39M 34s 29m 32M 31m 31d',
   [72,67,63,65,67,70,74,75],[79,77,75,74,72,70,67,71]),
- ('floating-market',78,'dub','31m 36m 31m 38d 31m 39M 36m 38d',
+ ('floating-market',96,'dub','31m 31m 32M 30h 36m 31m 39M 38d',
   [67,70,74,77,74,70,67,66],[79,77,74,72,70,67,65,62]),
- ('low-tide',84,'dub','40m 38M 36M 35d 33m 40m 36M 35d',
+ ('low-tide',104,'dub','28m 28m 29M 31m 33m 28m 29h 35d',
   [71,67,64,62,64,67,69,71],[76,79,78,74,72,71,69,63])]
 voicing={'m':[0,3,7,10,14],'M':[0,4,7,11,14],'s':[0,5,7,10,14],
          'd':[0,4,7,10,14],'h':[0,3,6,10,13]}
@@ -31,6 +31,7 @@ def render(index):
     print(name,flush=True)
     rng=np.random.default_rng(9001+index)
     step=15/bpm
+    phrase_root=int(changes[:2])
     length=round(512*step*SR)
     bed,send,beat=[np.zeros((length,2),np.float32) for i in range(3)]
     chase=np.zeros((round(length/8),2),np.float32)
@@ -44,11 +45,7 @@ def render(index):
         t=clock(dur)
         p=TAU*hz(note)*t
         if kind=='sub':
-            u=p+.28*(1-np.exp(-65*t))
-            y=np.sin(u)+.42*np.sin(2*u)*np.exp(-5*t)
-            if style=='break':y+=.46*np.sin(2.014*u)+.27*np.sin(3.008*u)
-            if style=='forge':y+=.65*np.sin(3*u+2*np.exp(-15*t)*np.sin(2*u))
-            return np.tanh(1.7*y)*env(t,.006,dur*1.35)
+            return machine(note,dur,'bass')
         if kind=='keys':
             return (np.sin(p+(1.45*np.exp(-8*t)+.16)*np.sin(2.003*p))+
                     .31*np.sin(p*.998)+.14*np.sin(3.992*p)*np.exp(-7*t))*env(t,.004,.62,.12)
@@ -107,7 +104,7 @@ def render(index):
                 drum(beat,at(k)+.067,'stick' if style in ['dub','glass'] else 'snare',.59)
                 if style in ['hop','wave','forge']:drum(beat,at(k)+.17,'snare',.24,-.39)
             for k,offset,d in bass:
-                put(bed,at(k),synth(root+offset,d*step,'sub'),.44)
+                put(bed,at(k),synth((root-12 if root>=36 else root)+offset,d*step,'sub'),.57)
             if style=='break':
                 for k in [3,6,9,13,15]:drum(beat,at(k),'snare',.13+.06*(k==6),.24)
             if b%8==7:
@@ -120,14 +117,21 @@ def render(index):
             for k in range(1,16,2):drum(chase,at(k),'hat',.52,-.4)
             if b==3:
                 for k in [12,14,15]:drum(chase,at(k),'snare',.41)
-        if style in ['glass','wave','break'] or drop:
+        if style in ['glass','wave','break'] or drop or busy:
             for j,n in enumerate(chord[1:]):
-                put(bed,pos,synth(n,step*16+.66,'pad'),.078,.49*(-1)**j)
+                put(bed,pos,machine(n,step*16+.66,'strings',(-1)**j),.067,.49*(-1)**j)
+        if bar_theme := b%16 in (8,9):
+            for k,n,d in signature[b%2]:
+                lead=phrase_root+(36 if phrase_root<32 else 24)+n
+                for side in (-1,1):
+                    put(send,at(k),machine(lead,step*d+.15,'brass',side),.168,side*.54)
+        if b%4==0:
+            drum(beat,pos,'tom',.76)
         if style in ['hop','dub']:
             for k in ([2,6,10,14] if style=='dub' else [0,7,13] if b%2 else [0,6,10]):
                 for j,n in enumerate(chord[1:]):
                     put(send,at(k)+j*.041,synth(n,.21 if style=='dub' else .76,'organ' if style=='dub' else 'keys'),
-                        .114 if k<9 else .075,.32*(-1)**j)
+                        .071 if k<9 else .048,.32*(-1)**j)
         if style in ['forge','wave','glass']:
             seq=[0,2,3,1,2,4,3,2] if index%2 else [1,2,4,2,3,0,3,2]
             for j,i in enumerate(seq):
@@ -135,14 +139,15 @@ def render(index):
                 k=j*2+(1 if style=='forge' and j%2 else 0)
                 put(send,at(k),synth(chord[i]+(12 if style=='glass' else 0),.48,
                     'acid' if style=='forge' else 'bell' if style=='glass' else 'keys'),.118,.45*(-1)**j)
-        if b>=4 and b<30 and (busy or b%4<2 or drop):
+        if b>=4 and b<30 and not bar_theme and (busy or b%4<2 or drop):
             motif=reply if b%8>=4 or drop else theme
             positions=([0,3,7,10,14] if index%2 else [2,6,8,11,14]) if b%2==0 else [1,5,10]
             for j,k in enumerate(positions):
                 n=motif[j+(5 if b%2 else 0)]
                 duration=(positions[j+1]-k if j+1<len(positions) else 16-k)*step
                 kind='bell' if style=='glass' or drop else 'acid' if style=='forge' else 'lead'
-                put(send,at(k),synth(n,duration+.13,kind),.18 if style!='forge' else .12,-.09)
+                lead=machine(n,duration+.13,'brass',1) if busy and style!='forge' else synth(n,duration+.13,kind)
+                put(send,at(k),lead,.144 if style!='forge' else .12,-.09)
         if b%8==7:
             t=clock(8*step)
             put(send,pos+8,filt(rng.normal(size=len(t)),[950,6000],'bandpass')*(t/t[-1])**3,.135,-.4)

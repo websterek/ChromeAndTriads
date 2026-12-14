@@ -602,6 +602,23 @@ process.argv.includes('--zero-day') ? `
  drive();boardFrame(1)
  assert(!ride)
  at(jade.crew.tweak);action(true);check(4)
+ assert(relayMission.unread(),'The district lead arrives after the workshop briefing')
+ assert(!relayMission.tracked() && goal()===jade.goal(),'Receiving an optional lead keeps the campaign route')
+ window.handlers.keydown({code:'KeyP',preventDefault(){}})
+ assert(panel.innerHTML.includes('Scrap-Net communicator'))
+ panel.actions[1].onclick()
+ assert(panel.innerHTML.includes('Last Light') && panel.innerHTML.includes('original colony'))
+ assert(!panel.innerHTML.includes(fieldStops[3].message),'Unrecovered recordings stay hidden')
+ panel.actions[0].onclick()
+ const firstRelay=fieldStops.find(stop=>stop.site==='Last Light')
+ assert.equal(goal(),firstRelay)
+ assert.equal(loadProgress().relayInbox.track,firstRelay.name)
+ trackBusStop(centralStop)
+ assert.equal(goal(),centralStop)
+ pin=null
+ assert.equal(goal(),firstRelay,'A temporary travel waypoint preserves the tracked case')
+ trackCampaign()
+ assert.equal(goal(),jade.goal())
  use();panel.actions[0].onclick();check(5)
  at(jade.sites[2]);link();check(6)
  use();pulse();check(7)
@@ -670,6 +687,25 @@ process.argv.includes('--zero-day') ? `
  const recap=panel.innerHTML
  assert(recap.indexOf('Zdrada w dokach')>=0 && recap.indexOf('Zdrada w dokach')<recap.indexOf('Lista kupców'))
  assert(recap.includes('Powrót Vexa-9') && !recap.includes('The Crimson Spire'))
+ panel.close()
+ const volunteer=robot(hero.x+2,hero.z,'Resident')
+ takeControls(volunteer)
+ assert(mergedBody())
+ jade.eject()
+ assert(host===hero && !shutdown,'Voluntary ejection still saves the Core')
+ const finalHost=robot(hero.x+2,hero.z,'Resident')
+ takeControls(finalHost)
+ const balance=data.cash, repair=jade.shrine()
+ damageHull(20,'Collision',finalHost)
+ assert(!shutdown && shellHealth===45)
+ damageHull(70,'Collision',finalHost)
+ update(.01)
+ assert(shutdown && shutdown.target===finalHost && host===finalHost)
+ assert.equal(data.cash,balance-Math.floor(balance*.2))
+ assert.equal($('impact-cause').textContent,'45 → 0 HP  •  '+tr('Collision'))
+ $('respawn').disabled=false
+ respawn()
+ assert(!shutdown && host===hero && dist(hero,repair)<.01 && health===100)
  console.log('All six chapters, Polish subtitles, journal and trade, purge, Ghost Mode and legacy save isolation OK')
 }
 ` :
@@ -2376,6 +2412,31 @@ import { signTexture } from './signPaint.js'
   assert.deepEqual(passes,[true,false,false])
   assert(camera.projectionMatrix.equals(previousCamera))
   assert.deepEqual(frames,[[641,361,3,0,0],[62,62,3,23,41],[641,361,3,0,0]])
+  const viewFrames=[]
+  const performancePass=pixelPass({
+    setRenderTarget(){},
+    render(s){
+      if(s===scene)return
+      const u=s.children[0].material.uniforms
+      if(u.depthMap)viewFrames.push([u.lightBudget.value,u.frame.value.image.width])
+    }
+  })
+  const outOfView=new T.Group()
+  outOfView.visible=false
+  scene.add(outOfView)
+  let updated=0
+  outOfView.updateMatrixWorld=()=>updated++
+  performancePass.resize(1280,800,true)
+  performancePass.draw(scene,camera)
+  for(let f=0;f<18;f++)performancePass.frameTime(.06,true)
+  performancePass.draw(scene,camera)
+  assert.equal(updated,0)
+  outOfView.visible=true
+  for(let f=0;f<330;f++)performancePass.frameTime(1/60,true)
+  performancePass.draw(scene,camera)
+  assert.equal(updated,1)
+  scene.remove(outOfView)
+  assert.deepEqual(viewFrames,[[0,640],[2,427],[0,640]])
   const maps=scene.children.find(o=>o.material?.uniforms?.streetMap).material.uniforms
   for(const r of roofs.slice(0,6)){
     assert.equal(r.block.shadowTop,r.h)
@@ -5617,6 +5678,20 @@ console.log('Throw, spin, collision hull mass, rebound, rest, self-righting, dru
 begin(true)
 const key=code=>window.handlers.keydown({code,preventDefault(){}})
 const {highways}=await import('./frontier.js')
+const relaySave={signals:[]}
+const deferred=relayCase(relaySave,fieldStops)
+assert(!deferred.known()&&!deferred.unread())
+deferred.visit()
+assert.equal(deferred.contact(),'beacon')
+deferred.track(deferred.next())
+assert.equal(deferred.tracked().site,'Last Light')
+const unrelated=fieldStops[0]
+assert(deferred.record(unrelated))
+assert.equal(deferred.tracked().site,'Last Light')
+assert(deferred.record(deferred.tracked()))
+assert.equal(deferred.count(),2)
+assert.equal(relayCase(relaySave,fieldStops).tracked(),deferred.tracked())
+assert(!deferred.record(unrelated),'Recordings award progress only once')
 for(const [i,path] of highways.entries()){
  const bad=path.filter(p=>!clear(p.x,p.z,1.7))
  assert.equal(bad.length,0,"blocked road "+i+" at "+bad.map(p=>p.x.toFixed(2)+","+p.z.toFixed(2)).join(" / "))

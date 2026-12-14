@@ -25,9 +25,37 @@ def export(name, data, rms, bitrate):
     x = filt(data, 26, 'highpass')
     x = x*rms/np.sqrt(np.mean(x*x))
     x = .89*np.tanh(1.25*x)
+    # Leave room for MP3 reconstruction peaks on sharp percussion.
+    x *= min(1, .74/np.max(np.abs(x)))
     subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(SR),
                     '-ac','2','-i','-','-codec:a','libmp3lame','-b:a',bitrate,
                     str(ROOT/(name+'.mp3'))], input=x.astype('<f4').tobytes(), check=True)
+
+# Vex's two-bar call: a long tonic, two closely spaced notes above a
+# tritone, and a minor answer. The pauses are part of the theme.
+signature = [
+    [(0,0,4.6),(6,6,1.35),(8,7,3.8),(13,3,2.4)],
+    [(0,12,4.6),(6,13,1.35),(8,10,3.6),(12,7,1.35),(14,0,1.85)],
+]
+
+def machine(note,duration,voice,side=0):
+    t=clock(duration)
+    phase=TAU*hz(note)*t
+    drift=.0032*side
+    if voice=='bass':
+        drive=np.exp(-t*3)
+        wave=np.sin(phase)+(.6+.31*drive)*np.sin(2*phase)+.29*np.sin(phase*3.007)
+        wave+=.16*drive*np.sin(phase*5+1.9*np.sin(phase*2))
+        return filt(np.tanh(wave*1.6),820)*env(t,.008,duration*1.5,.075)
+    if voice=='strings':
+        bend=.15*np.sin(TAU*(.28+side*.025)*t)
+        phase=phase*(1+drift)+bend
+        wave=sum(np.sin(phase*k)/k**1.25 for k in range(1,8))
+        return filt(wave,1450)*env(t,.145,5.6,.38)
+    phase=phase*(1+drift)+.24*np.sin(TAU*4.8*t)*np.minimum(.9,t*1.7)
+    pressure=1.1*(1-np.exp(-6*t))+.55*np.exp(-25*t)
+    wave=np.sin(phase+pressure*np.sin(phase*2.003))+.46*np.sin(phase*2)+.18*np.sin(phase*3.012)
+    return filt(np.tanh(wave*.93),2350)*env(t,.032,duration*1.5,.11)
 
 # Pitches are MIDI numbers. Each line is a bass root and four independently
 # voiced upper notes. Keep common tones through the turnaround.
@@ -55,7 +83,7 @@ glass_theme = [
 
 def record(fast):
     rng = np.random.default_rng(1284 if fast else 847)
-    step = 15/(108 if fast else 82)
+    step = 15/(108 if fast else 92)
     length = round(SR*step*16*32)
     music, drums, bass, echoes = [np.zeros((length,2),np.float32) for _ in range(4)]
     def put(bus, pulse, x, gain, pan=0):
@@ -77,9 +105,7 @@ def record(fast):
             return (np.sin(phase+tine*np.sin(phase*2.004))+.31*np.sin(phase*1.003)
                     +.11*np.sin(phase*4.006)*np.exp(-t*7))*env(t,.003,.68,.18)
         if voice=='bass':
-            u=phase+.32*(1-np.exp(-t*55))
-            wave=np.sin(u)+np.exp(-t*3)*(.47*np.sin(2*u)+.24*np.sin(3*u)+.11*np.sin(5*u))
-            return np.tanh(wave*1.35)*env(t,.005,dur,.042)
+            return machine(n,dur,'bass')
         u=phase+.26*np.sin(TAU*4.7*t)*np.minimum(t*2,1)+.72*np.exp(-t*22)
         wave=np.sin(u)+.32*np.sin(u*2.001)+.2*np.sin(u*3.003)+.09*np.sin(u*4.006)
         if fast:
@@ -131,25 +157,34 @@ def record(fast):
             for n in [13,15]: hit(bus,pos+n+swing,'rim',.34,-.22)
     for b in range(32):
         root,*chord=(night if fast else glass)[b%16]
+        if b in [8,9,24,25]:
+            root=38 if fast else 37
+            chord=(50,53,57,62) if fast else (49,52,56,61)
         pos=b*16
         groove(b,drums,False)
         for j,n in enumerate(chord):
             pan=(j-1.5)*.24
             for side in [-1,1]:
-                put(music,pos,color(n,step*16+.84,'pad',side),.068 if fast else .08,pan+side*.51)
+                put(music,pos,machine(n,step*16+.72,'strings',side),.068 if fast else .079,pan+side*.51)
             for offset in ([0,10] if not fast and b%2==0 else [0]):
                 key=color(n,step*11,'keys',0)
-                put(music,pos+offset+j*.066,key,.112 if not fast else .057,pan)
+                put(music,pos+offset+j*.066,key,.042,pan)
         drop=16<=b<20
         notes=([(0,0,6),(9,12,4)] if drop else
                [(0,0,2.4),(3,12,1),(4,0,1.65),(6,7,1.6),(8,0,2.4),(11,12,1.3),(14,7,1.7)] if fast else
                [(0,0,5.9),(7.15,7,1.6),(10,0,3.8),(14.2,12,1.2)])
-        for k,offset,d in notes:put(bass,pos+k,color(root+offset,step*d,'bass',0),.49 if not offset else .27)
+        for k,offset,d in notes:put(bass,pos+k,color(root-12+offset if root>=36 else root+offset,step*d,'bass',0),.61 if not offset else .31)
+        if b in [8,9,24,25]:
+            for k,n,d in signature[b%2]:
+                for side in [-1,1]:
+                    put(echoes,pos+k,machine(root+24+n,step*d+.13,'brass',side),.155,side*.54)
+        if b>=20 and b%2==0:
+            hit(drums,pos+8,'tom',.72)
         if fast and (b<16 or b>=20):
             for j,k in enumerate([2,5,8,10,13,15]):
                 note=chord[[0,2,1,3,2,1][j]]+12
                 put(echoes,pos+k,color(note,.4,'keys',0),.067 if b<8 else .047,.42*(-1)**j)
-        if 4<=b<16 or 18<=b<30:
+        if (4<=b<16 or 18<=b<30) and b not in [8,9,24,25]:
             phrase=(night_theme if fast else glass_theme)[b%8]
             for k,n,d in phrase:
                 if b<8 and k>=10:continue

@@ -1600,6 +1600,12 @@ body:has(#shutdown:not([hidden],.impact)) > canvas {
 #hurt-report {max-width:92vw;white-space:normal;text-align:center}
 
 #altitude-cues {position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.dispatch-thread {
+  display: grid;
+  gap: 8px;
+}
+.dispatch-thread h3, .dispatch-thread p {margin: 0}
+.dispatch-thread > small {color: #a4e5e3}
 #entrance-cue {
   position: absolute;
   z-index: 3;

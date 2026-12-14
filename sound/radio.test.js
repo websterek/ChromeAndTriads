@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import {statSync} from 'node:fs'
-import {channels} from './channels.js'
+import {channels,programs,themeIndex} from './channels.js'
 import {player} from './radio.js'
+import {speechPattern} from './voice.js'
+
+const words='Stay close. There is a checkpoint ahead.'
+const vex=speechPattern('VEX-9',words)
+assert.deepEqual(vex,speechPattern('VEX-9',words))
+assert.notEqual(vex[0].pitch,speechPattern('TWEAK',words)[0].pitch)
+assert(speechPattern('TWEAK','No. Go!')[1].at>speechPattern('TWEAK','No go')[1].at)
+assert(speechPattern('MIKA',words.repeat(30)).length<=18)
 
 const durations=new Map()
 for(const channel of channels.slice(1)){
@@ -13,7 +21,12 @@ for(const channel of channels.slice(1)){
     })
   }
 }
-assert.equal(durations.size,24)
+const theme=programs[themeIndex].tracks[0]
+for(const [i,url] of theme.files.entries()){
+  assert(statSync(url).size>50000)
+  durations.set(url,(i?4:32)*240/theme.bpm)
+}
+assert.equal(durations.size,26)
 const sources=[]
 const param=()=>({setTargetAtTime(v){this.value=v},cancelScheduledValues(){}})
 const ctx={
@@ -59,6 +72,17 @@ assert.equal(station.now().track.title,'Afterburn')
 await station.skip(1)
 assert.equal(station.now().track.title,'Night Drive')
 assert.equal(sources.at(-2).offset,0)
+station.tick(themeIndex,.16)
+await settle()
+assert.equal(station.now().track.title,'Ghost-Drive')
+const pairs=sources.length
+ctx.currentTime+=station.now().duration+.1
+station.tick(themeIndex,.38)
+await settle()
+assert.equal(sources.length,pairs,'The title theme loops without restarting the pair')
+station.tick(1,0)
+await settle()
+assert.equal(station.now().track.title,'Night Drive','The radio resumes after the cinematic score')
 station.tick(0,0)
 assert.equal(station.now(),null)
 assert(sources.at(-1).stopTime>ctx.currentTime)

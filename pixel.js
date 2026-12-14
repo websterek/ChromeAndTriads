@@ -2,6 +2,21 @@ import { lightingUniforms, radiance } from './lighting.js'
 import { pixelGrid } from './render-grid.js'
 import * as T from 'three'
 
+// Three updates hidden branches by default. World objects become render-ready
+// again as soon as culling marks their branch visible.
+function renderVisible(renderer,scene,camera) {
+  const automatic=scene.matrixWorldAutoUpdate
+  if(!automatic)return renderer.render(scene,camera)
+  scene.updateWorldMatrix(true,false)
+  for(const child of scene.children)if(child.visible)child.updateMatrixWorld(true)
+  scene.matrixWorldAutoUpdate=false
+  try {
+    renderer.render(scene,camera)
+  }finally{
+    scene.matrixWorldAutoUpdate=automatic
+  }
+}
+
 // Light the scene once per logical pixel, then copy exact texels to the display.
 export function pixelPass(renderer) {
   const buffer = new T.WebGLRenderTarget(1, 1, {
@@ -25,6 +40,8 @@ export function pixelPass(renderer) {
   const size = new T.Vector2()
   const anchor = new T.Vector3()
   const entrance = new T.Vector3()
+  let width=1,height=1,fine=false,quality=0
+  let slow=0,stable=0
   const material = new T.ShaderMaterial({
     uniforms: {
       ...lightingUniforms(),
@@ -35,6 +52,7 @@ export function pixelPass(renderer) {
       covered: { value: false },
       entranceCutaway: { value: new T.Vector3() },
       entranceWeight: { value: 0 },
+      lightBudget: { value: 0 },
       size: { value: size },
       depthSpan: { value: 1 },
       stride: { value: 0 },
@@ -184,13 +202,35 @@ export function pixelPass(renderer) {
     }`,
   })
   const litInset = lit.clone()
+  function resizeTargets(){
+    const grid=pixelGrid(width,height,fine,quality===2?1:0)
+    copy.uniforms.pixelScale.value=grid.scale
+    buffer.setSize(grid.width,grid.height)
+    lit.setSize(grid.width,grid.height)
+  }
 
   return {
-    resize(w, h, fine = false) {
-      const grid = pixelGrid(w, h, fine)
-      copy.uniforms.pixelScale.value = grid.scale
-      buffer.setSize(grid.width, grid.height)
-      lit.setSize(grid.width, grid.height)
+    resize(w,h,detail=false) {
+      width=w
+      height=h
+      fine=detail
+      resizeTargets()
+    },
+    frameTime(dt, active) {
+      if(!active || dt>.45){
+        slow=stable=0
+        return
+      }
+      const slowFrame=quality===0 ? .025 : .031
+      slow=dt>slowFrame?slow+Math.min(dt,.055):Math.max(0,slow-dt*1.6)
+      stable=dt<.02?stable+dt:0
+      const delay=quality===0 ? .22 : .36
+      if(quality<2 && slow>delay)quality++
+      else if(quality>0 && stable>2.5)quality--
+      else return
+      slow=stable=0
+      material.uniforms.lightBudget.value=quality
+      resizeTargets()
     },
     lighting(enabled, city, focus, wetness, time, altitude=0) {
       const u = material.uniforms
@@ -256,14 +296,14 @@ export function pixelPass(renderer) {
         cutaway.set((entrance.x+1)*.5,(entrance.y+1)*.5,2.7*size.y/(view.top-view.bottom))
         uniforms.entranceWeight.value=doorway.weight
       }
-      renderer.render(scene, view)
+      renderVisible(renderer,scene,view)
       uniforms.covered.value = !!foreground?.children.length
       uniforms.coverFrame.value = uniforms.covered.value ? cover.texture : target.texture
       uniforms.coverDepth.value = uniforms.covered.value ? cover.depthTexture : target.depthTexture
       if (uniforms.covered.value) {
         cover.setSize(target.width, target.height)
         renderer.setRenderTarget(cover)
-        renderer.render(foreground, view)
+        renderVisible(renderer,foreground,view)
       }
       uniforms.inverseVP.value.copy(view.projectionMatrix).invert().premultiply(view.matrixWorld)
       uniforms.sunView.value.copy(uniforms.worldSun.value).transformDirection(view.matrixWorldInverse)

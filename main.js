@@ -6,6 +6,7 @@ import {destructibleSites} from './destructibleSites.js'
 import {animationTime, steppedAnimation, renderUpperBody} from './animationCadence.js'
 import {altitudeCues} from './altitudeCues.js'
 import {canEnter, entrancePoint, entranceView} from './entranceView.js'
+import {relayCase} from './missionComms.js'
 import {collapse} from './defeat.js'
 import {motorPool,registrations} from './vehicleMarket.js'
 import { zeroDay } from './zeroDay.js'
@@ -302,10 +303,10 @@ let health = 100,
 const player = () => ride || host
 const origin = () => inside || player()
 const needsCourier = () => data.chapter === 2 && host.role !== 'Courier'
-const following = () => !pin && !job && phone.active()
-const surveying = () => data.surveyActive && data.survey < 6 && !job && !pin && !phone.active() && !data.trace
+const following = () => !pin && !job && !relayMission.tracked() && phone.active()
+const surveying = () => data.surveyActive && data.survey < 6 && !job && !pin && !relayMission.tracked() && !phone.active() && !data.trace
 const tracing = () => !surveying() &&
-  !pin && !job && !phone.active() && network.active() && !(disguised && data.chapter === 3 && !data.trace)
+  !pin && !job && !relayMission.tracked() && !phone.active() && network.active() && !(disguised && data.chapter === 3 && !data.trace)
 const onShift = () => !!pin?.shiftCase && !job && payroll.active()
 const goal = () =>
   cupSession?.trial != null
@@ -313,6 +314,7 @@ const goal = () =>
     : (job?.course && job.index && job.target) ||
       (onShift() ? payroll.destination(ride) : pin) ||
       job?.target ||
+      relayMission.tracked() ||
       (surveying() && survey.goal(host)) ||
       (following()
         ? phone.goal()
@@ -379,12 +381,13 @@ function displayTrack(state){
 function onAir(){
   const state=music.now()
   if(!state){lastSong=null;return}
+  const c=channels[state.selected]
+  if(!c)return
   if(state.loading||state.track===lastSong)return
   const changed=lastSong&&lastSong!==state.track
   lastSong=state.track
   if(boot||panel.open||film||scan||!data.music||!data.volume)return
   if(state.failed)return tip('Station unavailable')
-  const c=channels[state.selected]
   if(tipTime<=0||changed)tip('♫  '+c.fm+'  '+c.name+'  /  '+state.track.title)
   // Space out the local headlines and keep the story radio clear.
   if(time-lastBulletin>=90&&changed&&!job&&$('comms').hidden){
@@ -504,6 +507,7 @@ function heal() {
 function startZeroDay(quick){
   const eject=()=>{
     if(host===hero)return
+    if(mergedBody() && shellHealth<=0)return showShutdown()
     breakLink()
     tip('Ghost-Drive ejected • Q for a new frame')
   }
@@ -513,20 +517,25 @@ function startZeroDay(quick){
     impact(power){motion.kick(power);music.contact('clang',power)},
     sites:[landmarks[12],den,landmarks[11],precinct,landmarks[25],landmarks[5]],
     host:()=>host,time:()=>time,player,ride:()=>ride,release:eject,
-    available:()=>!inside&&!job&&!pin&&!surveying()&&!following()&&!tracing()&&!cupSession&&!railTrip&&!sprint&&!match&&!street.active(),
-    route(){pin=null;data.trace=data.followLedger=data.surveyActive=false;save()},
+    available:()=>!inside&&!job&&!pin&&!relayMission.tracked()&&!surveying()&&!following()&&!tracing()&&!cupSession&&!railTrip&&!sprint&&!match&&!street.active(),
+    route:trackCampaign,
     focus(){snapFocus(hero.x,0,hero.z)},
     home:openStarterLoft, atHome:()=>inside===den,
     canDrive:()=>!drivingRestriction(),
     wanted:()=>heat>0,heat(v){heat=v;if(v)disguised=false},rig:dockGetaway,
-    hull:()=>shellHealth,energy:()=>energy,drain:amount=>{energy=Math.max(0,energy-amount);if(!energy)shellHealth=0},
+    hull:()=>shellHealth,energy:()=>energy,drain:amount=>{
+      energy=Math.max(0,energy-amount)
+      if(!energy && shellHealth>0)damageHull(shellHealth,'Firewall overload')
+    },
     fighting:()=>time-attackTime<5||time-(lastHit?.at??-10)<5||heat>0,
     hit(amount,o){damageHull(amount,o.name+' • Bolt',host,o);flash('#ff4535');motion.kick(.45)},
     pin:o=>pin=o,jobs:phone.dispatch,eject,
+    comms:communicator,relayBrief,relayKnown:()=>relayMission.known(),
+    relayProgress:()=>relayMission.count(),relayTracked:()=>relayMission.tracked(),
     trackJob:()=>{
+      if(job){pin=null;return}
       if(fieldJobs.current())return fieldJobs.open()
       if(factions.current())return factions.open()
-      if(job)pin=null
     },
     outages:()=>life.sites.filter(o=>outageAt(o)).length,
     hasJob:()=>job?.type||fieldJobs.current()?.title||factions.current()?.title, mend(){health=energy=100;shellHealth=jade.heavy()?140:65},
@@ -679,6 +688,7 @@ function flash(color) {
 const frameSpeaker = dialogueCamera()
 let closeUp
 function menu(title, body, options = [], layout = '', actor = null, parent = null) {
+  if(layout!=='talk')music.silenceVoice('talk')
   if (actor !== closeUp?.actor) closeUp = actor ? { actor, elapsed: 0 } : null
   keys.clear()
   bufferedJump = 0
@@ -699,6 +709,7 @@ function menu(title, body, options = [], layout = '', actor = null, parent = nul
     : ''
   if (layout === 'talk' || layout === 'reply') {
     const [speaker, ...context] = title.split('  /  ')
+    if(layout==='talk')music.speak(speaker,tr(body.replace(/<[^>]+>/g,' ')),'talk')
     panel.style.setProperty('--voice', voiceColor(speaker, actor?.userData.outfit))
     panel.innerHTML = `<div class="balloon">${speakerPortrait(speaker, actor?.userData.outfit)}
       <div><h2 id="menu-title">${tr(speaker)}</h2>
@@ -745,6 +756,7 @@ function menu(title, body, options = [], layout = '', actor = null, parent = nul
   panel.showModal()
   panel.scrollTop = 0
 }
+panel.addEventListener?.('close',()=>{if(!panel.open)music.silenceVoice('talk')})
 function transitionScene(entering, doorway = false) {
   if(data.steady || reducedMotion?.matches)return
   const overlay=$('game-transition')
@@ -1010,7 +1022,7 @@ const crown=lostCrown(data,{
 refreshLanguage()
 if(data.crown===10)hero.g.scale.setScalar(1.12)
 const vertical = verticalRoutes(roofs, data, { tone, earn })
-const radio = missionRadio($('comms'), data, save)
+const radio = missionRadio($('comms'), data, save, music)
 const ops = operations(data, {
   say: radio.play,
   menu,
@@ -1443,7 +1455,7 @@ function crewDeck(section='') {
       ['Field contracts',fieldJobs.open,['job','Special assignments around the canal','F4']],
       ...(!jade?[['Quest log',quests,['book','Story, side cases and rewards']]]:[]),
       ...(job?[['Current job',()=>crewDeck('Current job'),['job',job.type]]]:[]),
-      [jade?'Scrap-Net':'Nightline',jade?jade.market:phone.open,['mail','Messages, trades and local work','P']],
+      [jade?'Scrap-Net communicator':'Nightline',communicator,['mail','Messages, briefs and local work','P']],
       ...(!jade ? [surveyOption()] : []),
       ['Faction territories',()=>factions.open(),['map','Brokers, contraband and safe charging']],
       ['Other cases',()=>crewDeck('Other cases'),['job','Relays, clinic work and local investigations']],
@@ -1577,6 +1589,7 @@ function quests() {
     ...(guide.has('puck')?[[ 'Puck League', league, ['cup', data.cups.length + '/4 clubs defeated • ₡400 per first win']]]:[]),
     ['Night races', racing, ['flag', 'Race two rivals for podium bonuses', 'T']],
     ['Exploration', () => cityMap(), ['map', 'Race, collect recordings and meet witnesses', 'M']],
+    ['District leads',()=>districtLeads(quests),['radio','Read outpost signals and other local requests']],
     ['Street jobs', phone.dispatch, ['car', 'Ask Dispatch for deliveries and taxi fares']],
   )
   menu(
@@ -1596,9 +1609,10 @@ function journal() {
   const missions = []
   const active = story[data.chapter] || crown.current()
   const mainTitle = story[data.chapter]?.[1] || crown.current()?.[0]
-  const onMain = !job && !pin && !following() && !surveying() && (!tracing() || data.chapter === 3)
+  const onMain = !job && !pin && !relayMission.tracked() && !following() && !surveying() && (!tracing() || data.chapter === 3)
   function track(flag) {
     pin = null
+    relayMission.track(null)
     data.surveyActive = data.trace = data.followLedger = false
     if (flag) data[flag] = true
     save()
@@ -1661,10 +1675,11 @@ function journal() {
     hint:sites.find((site,i)=>radioQuest.ready(i) && !radioQuest.done(i))?.name,
     action:radioQuest.guide,
   })
-  const remaining = nearest(fieldStops, origin(), o => !data.signals.includes(o.name))
-  if (remaining && data.signals.length) missions.push({
-    title:'Lost Frequency  ' + data.signals.length + '/4', icon:'radio',
-    hint:remaining.name, action:()=>{pin=remaining},
+  const relay=relayMission.tracked()||relayMission.next()
+  if (relay && relayMission.known()) missions.push({
+    title:'Lost Frequency  ' + relayMission.count() + '/4', icon:'radio',
+    hint:relay.site+' • '+relay.name, action:()=>relayBrief(undefined,journal),
+    tracked:!job&&!pin&&!!relayMission.tracked(),
   })
   const witnessSite = nearest(villages, origin(), (o) => !data.visits.includes(villages.indexOf(o)))
   if (witnessSite && data.visits.length) missions.push({
@@ -1945,10 +1960,11 @@ function caption() {
   $('speech').textContent = tr(line)
   $('take').textContent = tr(film.title + '  /  ' + (film.index + 1) + ' OF ' + film.lines.length)
   film.elapsed = 0
-  tone({ VALE: 220, MIKA: 392, PIP: 330, ROOK: 294, LUMEN: 523, ARCHIVIST: 247 }[who.split(' ')[0]] || 460)
+  music.speak(who,tr(line),'scene')
 }
 function sceneStep(skip = false) {
   if (!skip && ++film.index < film.lines.length) return caption()
+  music.silenceVoice('scene')
   // A skip may have happened before the last speaker ever reached the screen.
   if (film.options.length && !(skip && film.title.startsWith('00  /'))) {
     film.index = film.lines.length - 1
@@ -2281,6 +2297,7 @@ const fieldStops = regions.map((r, i) => {
   van.taken = true
   return stop
 })
+const relayMission=relayCase(data,fieldStops)
 const bus=nightBus($('skyline'),line=>{$('coach-line').textContent=tr(line)})
 const busStops = [centralStop, ...fieldStops.map(stop => {
   const offset = [5,-5,7,-7].find(dx => clear(stop.x + dx, stop.z, 1)) ?? 5
@@ -2449,6 +2466,9 @@ function destination(to) {
     ],
   ]
   if(to.kind !== 'cave') options.push(['Mark nearest bus stop', () => pinBusStop(to)])
+  if(fieldStops.includes(to) && relayMission.known())options.unshift([
+    'Read Lost Frequency briefing',()=>relayBrief(to,()=>destination(to)),['radio','Who sent the signal and what to recover'],
+  ])
   menu(
     to.name,
     to.site +
@@ -2463,28 +2483,131 @@ function destination(to) {
     'transit',
   )
 }
+function trackCampaign() {
+  if(job)return tip('Finish or cancel the timed job to switch routes.')
+  pin=null
+  relayMission.track(null)
+  data.trace=data.followLedger=data.surveyActive=false
+  save()
+  tip('Main story route restored')
+}
+function relayAvailable() {
+  return relayMission.notice(jade?data.jade.step>=4:data.chapter>=1)
+}
+function relayTravel(stop,back) {
+  const boardingStop=nearest(busStops,stop)
+  menu('Getting to the relay',
+    '<p>Take the night bus from Foundry Circle. Wait for it at the stop and press E when it arrives. Choose the stop in the relay’s region.</p>'+
+    '<p>On arrival, the gold route leads from the bus stop to the recording. You can also follow the route on foot or drive there.</p>',[
+      ['Track relay via Foundry Circle',()=>{
+        if(!trackRelay(stop))return
+        trackBusStop(centralStop)
+      },['car',busStatus(centralStop)]],
+      ['Bus timetable',()=>timetable(()=>relayTravel(stop,back)),['car',boardingStop.site]],
+    ],'phone',null,back)
+}
+function trackRelay(stop) {
+  if(job){
+    tip('Finish or cancel the timed job to switch routes.')
+    return false
+  }
+  relayMission.track(stop)
+  pin=null
+  save()
+  tip('Lost Frequency • '+stop.site+' marked')
+  return true
+}
+function relayBrief(preferred,back=communicator) {
+  if(!relayAvailable())return back()
+  relayMission.read()
+  save()
+  const stop=preferred&&!relayMission.recovered(preferred)?preferred:relayMission.tracked()||relayMission.next()
+  const contact=relayMission.contact()==='beacon'?'OUTPOST BEACON':jade?'TWEAK • GARAGE COMMS':'MARA • NIGHT BUS'
+  const why=relayMission.contact()==='beacon'
+    ? 'This beacon belongs to a network of four outposts. Each is still sending one recording from the original colony.'
+    : 'Four outposts are broadcasting fragments from the original colony. I traced one to Last Light, the old courier relay on Ion Coast. Bring the recordings together so we can hear who was calling and why.'
+  const recordings=fieldStops.filter(relayMission.recovered).map(relay=>
+    '<p><strong>'+relay.site+'</strong><br>“'+relay.message+'”</p>').join('')
+  const options=[]
+  if(stop){
+    options.push(['Track relay • '+stop.site,()=>trackRelay(stop),['flag',stop.name+' • '+Math.round(dist(origin(),stop))+' m']])
+    options.push(['Travel directions',()=>relayTravel(stop,()=>relayBrief(stop,back)),['car','Night bus, road or on foot']])
+    if(relayMission.tracked())options.push(['Return to main story',trackCampaign,['book','Keep the recordings you found']])
+  }
+  menu('Lost Frequency','<div class="dispatch-thread"><small>'+contact+'</small><p>'+why+'</p>'+
+    (stop?'<h3>'+stop.site+' · '+stop.name+'</h3><p>Walk to the radio post. Press E and choose Recover recording.</p>'+
+      '<p>Payment for each relay. Recover all four to unlock free charging at every outpost.</p>'
+      :'<p>All four recordings recovered. Outpost service is free.</p>')+
+    '<small>'+relayMission.count()+' of 4 recordings recovered.</small>'+
+    (recordings?'<details><summary>Recovered recordings</summary>'+recordings+'</details>':'')+'</div>',
+    options,'phone',null,back)
+}
+function districtLeads(back=communicator) {
+  const options=[]
+  if(relayAvailable())options.push([
+    (relayMission.unread()?'● ':'')+'Lost Frequency',()=>relayBrief(undefined,()=>districtLeads(back)),
+    ['radio',relayMission.count()+'/4 • Trace the old outpost broadcasts'],
+  ])
+  options.push(
+    ['Canal work • Field contracts',fieldJobs.open,['job','Local crews need help with failing infrastructure and missing couriers']],
+    ['Broker messages • Faction territories',factions.open,['mail','Meet district brokers for paid work and access to their services']],
+    ['Neighborhood contacts • District routes',runs.directory,['map','Meet local contacts and learn what each neighborhood needs']],
+    ['Neighborhood services',blockLife.open,['home','Housing, shops and services near the garage']],
+  )
+  menu('District leads','<p>Optional requests from people and services around the city. Read a brief before tracking it.</p>',options,'phone',null,back)
+}
+function communicator() {
+  if(!jade)return phone.open()
+  const next=jade.objective(), active=job?.type||fieldJobs.current()?.title||factions.current()?.title
+  const signal=relayAvailable()
+  const options=[
+    ['Tweak • Campaign orders',()=>menu('Campaign orders',
+      '<div class="dispatch-thread"><small>TWEAK • GARAGE COMMS</small><h3>'+next.title+'</h3><p>'+next.why+'</p><p>'+next.hint+'</p></div>',[
+        ['Track main story',trackCampaign,['flag',next.title]],
+        ['Mission journal',journal,['book','Review active objectives and story so far','L']],
+      ],'phone',null,communicator),['mail',next.title]],
+  ]
+  if(active)options.push(['Resume active job',()=>job?pin=null:fieldJobs.current()?fieldJobs.open():factions.open(),
+    ['flag',active]])
+  const relay=relayMission.tracked()
+  if(signal&&(relay||relayMission.unread()))options.push([
+    relay?'Resume Lost Frequency':'● New signal • Lost Frequency',()=>relayBrief(),
+    ['radio',relay?relay.site:relayMission.contact()==='beacon'?'A radio post is repeating a colony signal':'Tweak traced a broadcast to Last Light'],
+  ])
+  options.push(
+    ['District leads',()=>districtLeads(),['map','Optional investigations and local contracts']],
+    ['Dispatch • Street jobs',phone.dispatch,['car','Earn Scrap by carrying parcels or passengers']],
+    ['Trade market',jade.market,['job','Check Scrap-Net prices and maintenance bays']],
+  )
+  menu('Scrap-Net communicator','<p>Orders from Tweak, district leads and Dispatch work.</p>',options,'phone')
+}
 function transmit(stop) {
-  if (data.signals.includes(stop.name)) return
-  data.signals.push(stop.name)
-  const complete = data.signals.length === fieldStops.length
+  if(!relayMission.record(stop))return
+  if(pin===stop)pin=null
+  const complete = !relayMission.remaining().length
   earn(complete ? 700 : 175)
-  const next = nearest(fieldStops, stop, (r) => !data.signals.includes(r.name))
+  const next = relayMission.tracked()
   if (complete) {
     data.jobs++
     save()
     menu(
       'Lost Frequency  /  The reply',
       regions.map((r) => r.message).join('<br><br>') +
-        '<br><br>Vale presses transmit. “We did.”<br>All four outposts now offer free charging.',
+        '<br><br>'+(jade?'Vex presses transmit. “We heard you.”':'Vale presses transmit. “We did.”')+
+        '<br>All four outposts now offer free charging.',
       [['Find nearest bus stop', () => pinBusStop()]],
       'brief',
     )
   } else {
-    pin = next
-    tip('Recording recovered • Next signal pinned in ' + next.name)
+    menu(stop.site+' / Recording','<div class="dispatch-thread"><small>LOST FREQUENCY</small><p>“'+stop.message+'”</p>'+
+      '<p>'+(next?'Next relay on your route • '+next.site:'The communicator has the remaining signals.')+'</p></div>',[
+      ['Read mission brief',()=>relayBrief(),['radio',relayMission.count()+'/4']],
+    ],'phone')
   }
 }
 function outpost(stop) {
+  relayMission.visit()
+  save()
   const opts = []
   if (!data.signals.includes(stop.name)) opts.push(['Recover recording', () => transmit(stop)])
   const price = data.signals.length === 4 ? 0 : 40
@@ -2497,9 +2620,11 @@ function outpost(stop) {
       }),
   ])
   opts.push(['Find nearest bus stop', () => pinBusStop()])
+  opts.push(['Read Lost Frequency briefing',()=>relayBrief(stop,()=>outpost(stop))])
   menu(
     stop.site + '  /  Lost Frequency',
-    '“' + stop.message + '”<br><br>' + data.signals.length + ' of 4 recordings recovered.',
+    (relayMission.recovered(stop)?'“'+stop.message+'”':'The radio post is repeating a fragment from the original colony.')+
+      '<br><br>' + relayMission.count() + ' of 4 recordings recovered.',
     opts,
     'transit',
   )
@@ -4495,6 +4620,7 @@ for (const [i, address] of addresses.entries()) {
   resident.step = i % 2 ? 1.03 : -0.93
   resident.axis = i % 3 ? 'x' : 'z'
 }
+let nextStreetVoice=0
 const life = cityLife({
   save,
   tip,
@@ -4506,6 +4632,11 @@ const life = cityLife({
   energy: () => energy,
   spend: (n) => (energy = clamp(energy - n, 0, 100)),
   scatter,
+  voice(o,line){
+    if(time<nextStreetVoice||panel.open||film||!$('comms').hidden)return
+    nextStreetVoice=time+2.6
+    music.speak(o.name||o.role+' '+o.serial,tr(line),'ambient')
+  },
 })
 const trips=residentTrips(life,vertical)
 const devices = cityDevices(roofs, life.sites)
@@ -4648,6 +4779,7 @@ const blockLife=neighborhood(data,{
 })
 const phone = line(data, {
   neighborhood:blockLife.open,cityNet:blockLife.cityNet,
+  leads:()=>districtLeads(),
   menu,
   save,
   tone,
@@ -4667,6 +4799,7 @@ const phone = line(data, {
   context: () => ({ p: origin(), job }),
   order: (site) => life.hire(site, host, job?.rider),
   track: (target) => {
+    if(!job&&!target)relayMission.track(null)
     if (!target && data.surveyActive) {
       data.surveyActive = false
       save()
@@ -5887,6 +6020,9 @@ function waterContact(c,dt){
   tip('Towed to dry ground • Hull −20')
 }
 let shellHealth=65, bodySafeUntil=0, lastHit=null
+function mergedBody() {
+  return !!jade && host!==hero && !host.rail && (!host.machine || machines.machines.includes(host))
+}
 function damageHull(amount, cause, victim=host, source=null) {
   if(jade&&victim===hero)victim=host
   if(jade?.heavy()&&cause.includes('Bolt'))amount=Math.min(amount,4)
@@ -5895,6 +6031,16 @@ function damageHull(amount, cause, victim=host, source=null) {
   const body=victim===hero
   lastHit={at:time,amount,cause,body,purge,source:source && {x:source.x,z:source.z,y:source.y??level(source)+2.7}}
   if (!body) {
+    if(mergedBody() && victim===host && shellHealth>0){
+      lastHit.before=shellHealth
+      lastHit.merged=true
+      recentDamage.push(lastHit)
+      if(recentDamage.length>3)recentDamage.shift()
+      if(amount>=shellHealth){
+        lethalHit=lastHit
+        fatalHit=cause
+      }
+    }
     shellHealth-=amount
     return
   }
@@ -5910,6 +6056,7 @@ function damageHull(amount, cause, victim=host, source=null) {
   health -= amount
 }
 function breakLink() {
+  if(mergedBody() && shellHealth<=0)return showShutdown()
   const lost=host
   const falling=harness.unload(lost)
   slide=null
@@ -5944,8 +6091,9 @@ function showShutdown(onlineLoss=false) {
   if (shutdown) return
   silencePolice()
   const fee = onlineLoss?0:jade?Math.floor(data.cash*.2):Math.min(200, data.cash)
-  const vehicle=!!ride&&host===hero
-  const target=vehicle?ride:hero
+  const merged=mergedBody()
+  const vehicle=!!ride&&(host===hero||merged)
+  const target=vehicle?ride:merged?host:hero
   const hit=onlineLoss?null:lethalHit
   const steady=data.steady||!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   if(vehicle&&!onlineLoss)explode(ride)
@@ -5957,22 +6105,23 @@ function showShutdown(onlineLoss=false) {
   motion.kick(1,0,-1)
   blockLife.cancel()
   shutdown=collapse(scene,target,vehicle,jade?.exposed(),hit,steady)
-  if(host!==hero)snapFocus(hero.x,level(hero),hero.z)
+  if(host!==hero)snapFocus(target.x,level(target),target.z)
   health = 0
   keys.clear()
   pendingAction = null
   bufferedJump = 0
   if (panel.open) panel.close()
   $('hud').hidden = true
-  $('loss-place').textContent = tr(district(host===hero?player():hero))
-  $('loss-cause').textContent = tr(fatalHit || 'Hull integrity reached zero')
+  $('loss-place').textContent = tr(district(target))
+  $('loss-cause').textContent = tr(fatalHit || (merged?'Possessed chassis destroyed':'Hull integrity reached zero'))
   const cause=$('loss-cause').textContent
-  const detail=hit?Math.ceil(hit.before)+' → 0%  •  '+tr(hit.cause):cause
+  const zero=merged?'0 HP':'0%'
+  const detail=hit?Math.ceil(hit.before)+' → '+zero+'  •  '+tr(hit.cause):cause
   $('impact-cause').textContent=detail
-  $('impact-label').textContent=tr(vehicle?'Vehicle lost':host!==hero?'Body lost':jade?.exposed()?'Core lost':'Hull destroyed')
-  const history=hit?recentDamage.filter(h=>time-h.at<8):[]
+  $('impact-label').textContent=tr(vehicle?'Vehicle lost':merged?'Possessed chassis destroyed':host!==hero?'Body lost':jade?.exposed()?'Core lost':'Hull destroyed')
+  const history=hit?recentDamage.filter(h=>time-h.at<8 && !!h.merged===merged):[]
   $('loss-history').textContent=history.map(h=>h===hit?
-    Math.ceil(h.before)+' → 0%'+(tr(h.cause)===cause?'':' • '+tr(h.cause)):
+    Math.ceil(h.before)+' → '+zero+(tr(h.cause)===cause?'':' • '+tr(h.cause)):
     '−'+Math.ceil(h.amount)+' '+tr(h.cause)).join('  /  ')
   if(hit?.purge)$('loss-history').textContent+=' • '+tr('One bolt destroys an exposed Core. Use Q to take a shell.')
   $('loss-job').textContent = job ? tr('Job lost') + '  /  ' + tr(job.type || 'Active contract')
@@ -6071,6 +6220,8 @@ function respawn() {
   const shrine=jade?.shrine()
   place(hero, shrine?.x??-1, shrine?.z??11)
   health = 100
+  shellHealth = 65
+  if(jade)energy=100
   heat = 0
   job = null
   hero.fall = hero.altitude = hero.bridgeHeight = 0
@@ -8135,7 +8286,7 @@ function draw(dt = 0, teach = true) {
   life.draw(p, camera, inside || scan || cupSession || (jade && data.jade.step===0))
   if (scan) inspector.render(dt)
   drawAltitudeCues(camera, p, [...vehiclesAndCargo, ...bots.filter(o => o.toss)], ride ? 0 : jump, !!(inside || scan || film || railTrip))
-  hud(race,entrancePrompt)
+  hud(race,entrancePrompt,dt)
   if(teach)guideFrame(dt)
 }
 // Render static roads once. The minimap only needs the area around the player.
@@ -8401,12 +8552,12 @@ function cityMap(local = false, section = '') {
       },
       ['mail', 'Mark the next witness in ' + witnessSite.name],
     ])
-  const remaining = nearest(fieldStops, origin(), (r) => !data.signals.includes(r.name))
+  const remaining=relayMission.tracked()||relayMission.next()
   if (remaining)
     opts.push([
       'Lost Frequency  ' + data.signals.length + '/4',
-      () => destination(remaining),
-      ['radio', 'Listen to recordings at four outposts'],
+      () => relayAvailable()?relayBrief(remaining,()=>cityMap(local)):destination(remaining),
+      ['radio', relayMission.known()?'Open the relay briefing':'Locate the radio outpost'],
     ])
   if (!job || job.course)
     opts.push([
@@ -8417,7 +8568,10 @@ function cityMap(local = false, section = '') {
   if (!data.echo) opts.push(['Find Pip', findPip, ['home', 'Meet the tape mechanic near the garage']])
   if (job)
     opts.push(['Cancel job', () => (job = null), ['close', 'Abandon ' + job.type + ' without payment']])
-  if (pin) opts.push(['Clear pin', () => (pin = null), ['close', 'Return to your previous route']])
+  if (pin || relayMission.tracked()) opts.push(['Clear pin', () => {
+    if(pin)pin=null
+    else {relayMission.track(null);save()}
+  }, ['close', 'Return to your previous route']])
   opts.push(['Shop directory',()=>directory(),['shirt','Weapons, mechanics and clothing']])
   const incidents = [...life.casualties, ...life.faults, ...emergencies.fires,
     ...[...emergencies.calls].filter(c=>!c.done && c.kind==='road')]
@@ -8629,7 +8783,8 @@ function combatHud() {
   if(hit?.source && i<6)mark($('danger'+i++),hit.source.x,hit.source.y,hit.source.z,'▼ HIT FROM HERE')
   for(;i<6;i++)$('danger'+i).hidden=true
 }
-function hud(race,localPrompt) {
+let radarElapsed=0, lastRadarPlayer, lastRadarMode
+function hud(race,localPrompt,dt=0) {
   combatHud()
   if (scan) return
   let p = player(),
@@ -8779,7 +8934,8 @@ function hud(race,localPrompt) {
   )
   $('weather-status').hidden=!!inside
   text('weather-status',weatherAt(p).name)
-  text('vitals', (host===hero?'HULL '+Math.ceil(health):'SHELL '+Math.max(0,Math.ceil(shellHealth))+'/'+(jade?.heavy()?140:65)) + '   　 LINK ' + Math.floor(energy))
+  const hullLabel=host===hero?'HULL':mergedBody()?'CHASSIS':'SHELL'
+  text('vitals', tr(hullLabel)+' '+(host===hero?Math.ceil(health):Math.max(0,Math.ceil(shellHealth))+'/'+(jade?.heavy()?140:65)) + '   　 LINK ' + Math.floor(energy))
   text('money', '₡ ' + data.cash.toLocaleString(language === 'pl' ? 'pl-PL' : 'en-US'))
   const nearby = freeRoaming() ? encounters.status(p) : ''
   const parking = !ride && !inside && !host.machine && !level(host) &&
@@ -8821,6 +8977,18 @@ function hud(race,localPrompt) {
         : district(p),
   )
   jade?.status(text)
+  const signal=relayAvailable()
+  if(!cupSession && (jade || signal&&relayMission.unread())){
+    const newLead=signal&&relayMission.unread()
+    text('inbox','[P]  '+(jade?'SCRAP-NET':'NIGHTLINE')+(newLead?'  ●  New signal • Lost Frequency':''))
+  }
+  const relay=relayMission.tracked()
+  if(relay && !job && t===relay){
+    text('chapter','DISTRICT LEAD • '+relayMission.count()+'/4')
+    text('case','◆  Lost Frequency • '+relay.site)
+    text('task',inside?'Return to the door and press E to leave':
+      ride?'Stop by the radio post and get out with F':'Reach the radio post • E to recover the recording')
+  }
   $('stars').innerHTML =
     '<span style="color:#ff406c">' + '★'.repeat(rating()) + '</span>' + '★'.repeat(5 - rating())
   $('hp').style.setProperty('--v', (jade&&host!==hero?clamp(shellHealth/(jade.heavy()?140:65)*100,0,100):health) + '%')
@@ -8992,6 +9160,15 @@ function hud(race,localPrompt) {
   const mini=$('mini')
   const radarSize=race?104:90
   if(mini.width!==radarSize)mini.width=mini.height=radarSize
+  radarElapsed+=dt
+  const radarInterval=1/24
+  const radarChanged=lastRadarPlayer!==p||lastRadarMode!==!!race
+  const paintRadar=!dt||radarElapsed>=radarInterval||radarChanged
+  if(paintRadar){
+    radarElapsed=radarChanged?0:radarElapsed%radarInterval
+    lastRadarPlayer=p
+    lastRadarMode=!!race
+  }
   $('pace-note').hidden=!race || !ride
   if (race) {
     if(ride){
@@ -9011,8 +9188,8 @@ function hud(race,localPrompt) {
         ' m',
     )
     $('race-strip').style.setProperty('--progress', ((job.index - 1) / (job.course.length - 1)) * 100 + '%')
-    raceMap(mini, atlas, job, p, yaw, race.ghosts,playerPulse())
-  } else map(mini)
+    if(paintRadar)raceMap(mini, atlas, job, p, yaw, race.ghosts,playerPulse())
+  } else if(paintRadar)map(mini)
 }
 let photo=null
 const filters=['none','grayscale(1) contrast(1.12)','sepia(.46) saturate(.8)','hue-rotate(160deg) saturate(.7)']
@@ -9325,8 +9502,7 @@ window.addEventListener('keydown', (e) => {
       journal()
       break
     case 'KeyP':
-      if(jade)jade.market()
-      else phone.open()
+      communicator()
       break
     case 'Tab':
       e.preventDefault()
@@ -9512,7 +9688,9 @@ function mixStreet(){
   soundScene.dialogue=!$('comms').hidden
   soundScene.puzzle=radioQuest.performing()
   const preview=panel.open && ['settings','tuner'].includes(panel.className)
+  soundScene.title=boot&&!preview
   const paused=((panel.open || boot) && !preview) || !!film || soundScene.puzzle
+  if(paused){music.silenceVoice('radio');music.silenceVoice('ambient')}
   if(sirenCar && (panel.open || boot || film || soundScene.puzzle || photo || railTrip || bus.active()))
     silencePolice()
   music.tick(ride,hunter.active()?30:heat,paused,soundScene)
@@ -9520,12 +9698,14 @@ function mixStreet(){
 }
 let previous = performance.now()
 function frame(now) {
-  let dt = Math.min(0.09, (now - previous) / 1000)
+  const elapsed=(now-previous)/1000
+  let dt = Math.min(0.09, elapsed)
   previous = now
+  pixels.frameTime(elapsed,!boot&&!panel.open&&!inside&&!film&&!scan&&!photo&&!shutdown&&!doorScene&&!match&&!caves.active&&!bus.active())
   if(doorScene){doorwayFrame(dt);requestAnimationFrame(frame);return}
   if(photo){photoFrame(dt);requestAnimationFrame(frame);return}
   multiplayer.tick(dt,inside||player(),level(player())+jump,!(inside||boot||shutdown||film||panel.open||match||cupSession||caves.active||railTrip||bus.active()||scan),ride,()=>{
-    if(host!==hero)return breakLink()
+    if(host!==hero&&!mergedBody())return breakLink()
     fatalHit='Rival knockout'
     showShutdown(true)
   })

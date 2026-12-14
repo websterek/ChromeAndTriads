@@ -99,11 +99,14 @@ export function cityLighting({ blocks, fixtures, lights: signs, cars, bots, mark
     }
     sources.sort((a, b) => a.score - b.score)
     volumes.sort((a, b) => a.priority - b.priority)
-    u.numLights.value = Math.min(lights, sources.length)
-    u.numBoxes.value = Math.min(casters, volumes.length)
+    const budget=u.lightBudget?.value||0
+    const lampLimit=budget===2?18:budget===1?24:lights
+    const casterLimit=budget===2?16:budget===1?22:casters
+    u.numLights.value = Math.min(lampLimit, sources.length)
+    u.numBoxes.value = Math.min(casterLimit, volumes.length)
     // Fade down to zero at the selection boundary, even as the nearest
     // group changes around intersections with heavy traffic.
-    const cutoff = Math.min(33,sources[lights]?.score ?? 33)
+    const cutoff = Math.min(33,sources[lampLimit]?.score ?? 33)
     for (let i = 0; i < u.numLights.value; i++) {
       const { x, y, z, r, color, power } = sources[i]
       u.lampPos.value[i].set(x, y, z, r)
@@ -114,9 +117,9 @@ export function cityLighting({ blocks, fixtures, lights: signs, cars, bots, mark
         power * T.MathUtils.smoothstep(cutoff - sources[i].score, 0, 9),
       )
     }
+    const boundary=Math.min(33,volumes[casterLimit]?.priority??33)
     for (let i = 0; i < u.numBoxes.value; i++) {
       const { x, y, z, w, h, d, angle } = volumes[i]
-      const boundary=Math.min(33,volumes[casters]?.priority??33)
       u.shadowFade.value[i]=T.MathUtils.smoothstep(boundary-volumes[i].priority,0,6)*
         (priorityFade(volumes[i].priority,h))
       u.centers.value[i].set(x, y, z, h)
@@ -131,6 +134,7 @@ export const radiance = `
  uniform vec3 worldSun,sunView;
  uniform bool enhanced;
  uniform float wetness;
+ uniform int lightBudget;
  uniform int numLights,numBoxes;
  uniform float shadowFade[${casters}];
  uniform vec4 lampPos[${lights}],lampRGB[${lights}],centers[${casters}],extents[${casters}];
@@ -154,6 +158,7 @@ export const radiance = `
      float enter=max(a.x,max(a.y,a.z)), leave=min(h.x,min(h.y,h.z));
      if(enter>0. && leave>enter){
        vis=min(vis,1.-shadowFade[i]*smoothstep(.0,.13+.06*enter,leave-enter));
+       if(vis<.015)break;
      }
    }
    return vis;
@@ -192,7 +197,7 @@ export const radiance = `
  // sign reflections remain visible when the source is off screen.
  vec3 wetReflection(sampler2D source,sampler2D depths,vec2 p,float z,mat3 axes,float meters){
    vec3 ray=transpose(axes)*reflect(-axes[2],vec3(0.,1.,0.));
-   for(int i=1;i<=14;i++){
+   for(int i=1;i<=14;i+=lightBudget>0?2:1){
      float t=float(i)*(.092+.022*float(i));
      vec2 q=p+ray.xy*t/(meters*size);
      if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))break;
@@ -214,7 +219,7 @@ export const radiance = `
    float shade=visibility(pos+normal*.075);
    // Trace short contact shadows against actual visible geometry for
    // protrusions and objects smaller than the world shadow proxies.
-   for(int i=1;i<=9;i++){
+   for(int i=1;i<=9;i+=lightBudget>0?2:1){
      float r=float(i)*(.045+.032*float(i));
      vec2 q=p+sunView.xy*r/(meters*size);
      if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))break;
@@ -227,9 +232,11 @@ export const radiance = `
    vec3 indirect=vec3(0.);
    vec2 dir=vec2(1.,0.);
    for(int i=0;i<16;i++){
+     if(lightBudget>0 && i>=8)break;
      // Near samples describe contact. The outer ring gathers wall and
      // sign colour over a wider radius, in metres rather than pixels.
-     float r=.055+.014*float(i*i);
+     float sampleIndex=float(i)*(lightBudget>0?2.:1.);
+     float r=.055+.014*sampleIndex*sampleIndex;
      vec2 offset=round(dir*max(1.5,r/meters));
      vec2 q=p+offset/size;
      vec3 v=vec3(offset*meters,(z-textureLod(depths,q,0.).r)*depthSpan);
@@ -243,7 +250,7 @@ export const radiance = `
      bleed+=weight;
      dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
    }
-   float ambient=.28+.72*exp(-ao*.47);
+   float ambient=.28+.72*exp(-ao*(lightBudget>0?.75:.47));
    vec3 moon=vec3(1.08,1.08,1.04)*max(dot(normal,worldSun),0.)*shade;
    vec3 sky=mix(vec3(.18,.22,.28),vec3(.36,.43,.50),normal.y*.5+.5);
    vec3 mist;
@@ -262,12 +269,12 @@ export const radiance = `
  }
  vec3 bloom(sampler2D source,vec2 p){
    vec3 glow=vec3(0.);
-   for(int level=1;level<=4;level++){
+   for(int level=1;level<=4;level+=lightBudget>0?2:1){
      float lod=float(level);
      vec2 s=exp2(lod)*.68/size;
      vec3 halo=(textureLod(source,p+s,lod).rgb+textureLod(source,p-s,lod).rgb+
        textureLod(source,p+vec2(s.x,-s.y),lod).rgb+textureLod(source,p+vec2(-s.x,s.y),lod).rgb)*.25;
-     glow+=halo*smoothstep(.096,.42,peakOf(halo))*.155;
+     glow+=halo*smoothstep(.096,.42,peakOf(halo))*(lightBudget>0?.24:.155);
    }
    return glow;
  }

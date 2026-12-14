@@ -265,7 +265,7 @@ Press **F6** or choose **Tab → Radio tuner** to listen and select a frequency.
 
 Every track has a matching percussion layer that fades in during pursuits. Dialogue lowers the music. Open **Tab → Settings** to adjust master volume, music, effects and ambience independently. Turning off the radio leaves street sounds active.
 
-The offline build includes the original stereo masters and pursuit layers. To regenerate them, install NumPy, SciPy and FFmpeg and run `python3 sound/score.py` and `python3 sound/airplay.py`, followed by `npm run build`. Test the radio with `node sound/radio.test.js` and `node smoke.js --radio`.
+The offline build includes the original Ghost-Drive theme, stereo radio masters and pursuit layers. To regenerate them, install NumPy, SciPy and FFmpeg and run `python3 sound/theme.py`, `python3 sound/score.py` and `python3 sound/airplay.py`, followed by `npm run build`. Test the radio with `node sound/radio.test.js` and `node smoke.js --radio`.
 
 Footsteps follow the walking animation and change on wet streets and raised walkways. During driving, watch the rear wheels for tire slip and the cyan exhaust for boost. **Tab → Settings → Camera sway → Off** disables camera kicks and driving look-ahead, and softens screen flashes. Impact sounds and the payout indicator still work. With camera sway enabled, hits, vehicle boost, landings and nearby explosions produce brief camera impulses. Recoil follows the direction of the action.
 

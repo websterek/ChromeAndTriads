@@ -69,7 +69,7 @@ function escapeText(value) {
 }
 
 // Short radio conversations use game time so they pause in menus and cutscenes.
-export function missionRadio(element, data, save) {
+export function missionRadio(element, data, save, voice) {
   let queue = [],
     remaining = 0,
     owner
@@ -77,6 +77,7 @@ export function missionRadio(element, data, save) {
     .slice(-16).filter(line => Array.isArray(line) && line.length === 2 &&
       line.every(part => typeof part === 'string' && part.length <= 512))
   function play(job, ...lines) {
+    voice?.silenceVoice('radio')
     owner = job
     queue = lines
     remaining = 0
@@ -104,6 +105,7 @@ export function missionRadio(element, data, save) {
     save()
     element.hidden = false
     refresh()
+    voice?.speak(current[0],tr(current[1]),'radio')
     remaining = Math.max(3, tr(current[1]).length / 15)
   }
   return { play, tick, log, refresh }
