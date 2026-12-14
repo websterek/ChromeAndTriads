@@ -93,6 +93,14 @@ assert(job.launch && job.index===0)
 const entry=job
 const position=ride.rigid.getPosition().clone()
 const timeBefore=time
+const savedSteady=data.steady
+data.steady=false
+job.launch.remaining=2.2
+assert(cameraBeat(.016,ride,false).turn>.1,'Starting grid has its own camera angle')
+job.launch.remaining=.5
+assert.equal(cameraBeat(.016,ride,false).turn,0,'Camera settles before GO')
+job.launch.remaining=4.35
+data.steady=savedSteady
 keys.add('KeyW')
 for(let i=0;i<36;i++)update(.1)
 assert(entry.launch&&entry.index===0&&time===timeBefore)
@@ -3664,6 +3672,29 @@ release()
 for(let n=0;n<100;n++)combat(.02)
 assert(!jump && !bufferedJump)
 const view=cameraResponse(),cam=new T.OrthographicCamera()
+data.steady=false
+linkCamera={x:3,z:-1,turn:.12,age:0}
+const linkView=cameraBeat(.24,hero,false)
+assert(linkView.x>0 && linkView.turn>0)
+assert.equal(cameraBeat(.5,hero,false).x,0)
+const roof=roofs.find(r=>r.h>5)
+const landingView={x:hero.x,z:hero.z,upper:roof,altitude:roof.h}
+assert(cameraBeat(.34,landingView,false).turn<0,'Rooftop arrival gets a short reveal')
+data.steady=true
+assert.equal(cameraBeat(.05,landingView,false).turn,0)
+data.steady=false
+const effectsScene=new T.Scene()
+const localFx=effects(effectsScene)
+localFx.fireball(hero,0)
+const impactFlash=effectsScene.children.find(o=>o.userData.queued)
+const drawEffect=()=>localFx.update(1/60,time,hero,null,false,0,null,null,hero,false)
+drawEffect()
+assert(impactFlash.visible)
+drawEffect()
+assert(!impactFlash.visible,'Impact flash lasts one rendered frame')
+const smokeShader={fragmentShader:'#include <alphatest_fragment>'}
+localFx.clouds[0].children[0].material.onBeforeCompile(smokeShader)
+assert(smokeShader.fragmentShader.includes('gl_FragCoord.xy'))
 view.kick(1)
 view.tick(.02,false,true)
 view.apply(cam,15)

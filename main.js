@@ -4254,6 +4254,9 @@ function takeControls(bot,consoleAccess=false) {
   cancelScan()
   fx.burst(bot, level(bot) + 1, 0x33ffff)
   scatter(host, bot, 0x33ffff)
+  const dx=host.x-bot.x, dz=host.z-bot.z
+  const scale=Math.min(1,3.8/Math.max(1,Math.hypot(dx,dz)))
+  linkCamera={x:dx*scale,z:dz*scale,turn:Math.sign(dx||1)*.12,age:0}
   switchUntil=time+.85
   boosted = null
   streamCrowd(bot, bot, job?.rider)
@@ -6091,6 +6094,49 @@ function snapFocus(x,y,z) {
 }
 const streetHalfHeight = 10.8
 let halfHeight = streetHalfHeight
+let linkCamera, liftCamera, cameraRoof, liftWasMoving=false
+function cameraBeat(dt,p,scoped) {
+  const moving=!!(inside ? room.userData.plan.trip : (p.upper?.motion || p.platform?.motion))
+  const support=p.upper||p.platform
+  const roof=!inside&&support?.h>5&&support.block&&level(p)>=support.h-.08?support:null
+  const enabled=!(data.steady||reducedMotion?.matches||scoped||scan||shutdown||doorScene||guide.touring)
+  if(enabled && moving!==liftWasMoving){
+    if(moving || level(p)>2)liftCamera={age:0,arrival:!moving}
+  }
+  if(enabled && roof && roof!==cameraRoof && !moving)liftCamera={age:0,arrival:true}
+  cameraRoof=roof
+  liftWasMoving=moving
+  let turn=0, x=0, z=0, raise=0, zoom=0
+  if(linkCamera){
+    linkCamera.age+=dt
+    const u=T.MathUtils.smoothstep(linkCamera.age,0,.62)
+    if(enabled){
+      turn+=linkCamera.turn*Math.sin(Math.PI*u)
+      x=linkCamera.x*(1-u)
+      z=linkCamera.z*(1-u)
+    }
+    if(u===1||!enabled)linkCamera=null
+  }
+  if(liftCamera){
+    liftCamera.age+=dt
+    const u=T.MathUtils.smoothstep(liftCamera.age,0,liftCamera.arrival?1.12:.9)
+    if(enabled){
+      const arc=Math.sin(Math.PI*u)
+      turn+=(liftCamera.arrival?-.115:.075)*arc
+      raise=(liftCamera.arrival?1.2:.65)*arc
+      zoom=(liftCamera.arrival ? .7 : .15)*arc
+    }
+    if(u===1||!enabled)liftCamera=null
+  }
+  const launch=ride&&(job?.launch||derby?.launch)
+  if(enabled && launch){
+    const grid=T.MathUtils.smoothstep(launch.remaining,.65,2.4)*
+      (1-T.MathUtils.smoothstep(launch.remaining,3.8,4.35))
+    turn+=.15*grid
+    zoom+=.75*grid
+  }
+  return {turn,x,z,raise,zoom}
+}
 let thermalUntil=0
 let driveBlend = 0, wallBlend = 0,
   vista = 0
@@ -6144,10 +6190,13 @@ function follow(dt, p) {
   const targetYaw = sprint ? 0 : host.perch ? host.heading : host.wall ? wallAngle(host) : baseYaw
   yaw += Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw)) *
     (1 - Math.exp(-dt * (host.wall ? 12 : 5)))
-  sn = Math.sin(yaw+(doorScene?.turn||0))
-  cs = Math.cos(yaw+(doorScene?.turn||0))
+  sn = Math.sin(yaw)
+  cs = Math.cos(yaw)
+  const beat=cameraBeat(dt,p,scoped)
+  const viewYaw=yaw+(doorScene?.turn||0)+beat.turn
+  const viewSin=Math.sin(viewYaw), viewCos=Math.cos(viewYaw)
   vista = T.MathUtils.damp(vista, !scoped && !scan && !inside && keys.has('KeyZ') ? 1 : 0, 4.2, dt)
-  motion.tick(dt, data.steady || shutdown?.steady || scan || inside || !!sprint, !shutdown&&ride?.boosting)
+  motion.tick(dt, data.steady || reducedMotion?.matches || shutdown?.steady || scan || inside || !!sprint, !shutdown&&ride?.boosting)
   const shellSpeed = !data.steady && host.machine ? Math.hypot(host.vx || 0, host.vz || 0) : 0
   const targetHeight = scoped ? 6.2 : scan ? (data.boost ? 24 : 17) : streetHalfHeight
   const close=shutdown&&!shutdown.steady
@@ -6176,18 +6225,19 @@ function follow(dt, p) {
     followTarget.set(lookX, followY, lookZ)
     springFollow(focus, focusVelocity, followTarget, switching ? 13 : driving ? 9 : 11, 12, dt)
   }
-  const halfWidth = (halfHeight * innerWidth) / innerHeight
+  const viewHeight=halfHeight+beat.zoom
+  const halfWidth = (viewHeight * innerWidth) / innerHeight
   camera.left = -halfWidth
   camera.right = halfWidth
-  camera.top = halfHeight
-  camera.bottom = -halfHeight
+  camera.top = viewHeight
+  camera.bottom = -viewHeight
   camera.updateProjectionMatrix()
   if(shutdown)focus.y=level(p)+.65
   wallBlend = T.MathUtils.damp(wallBlend, p.wall ? 1 : 0, 6, dt)
   driveBlend = T.MathUtils.damp(driveBlend, driving ? .6 + .4*followSpeed : 0, 4.5, dt)
   const depth = 29 + 5 * wallBlend + vista * 16 - 10 * driveBlend
-  camera.position.set(focus.x + sn * depth, 49 + focus.y - 7 * wallBlend + vista * 9, focus.z + cs * depth)
-  camera.lookAt(focus.x - sn * 0.8, focus.y, focus.z - cs * 0.8)
+  camera.position.set(focus.x+beat.x+viewSin*depth,49+focus.y+beat.raise-7*wallBlend+vista*9,focus.z+beat.z+viewCos*depth)
+  camera.lookAt(focus.x+beat.x-viewSin*.8,focus.y+beat.raise,focus.z+beat.z-viewCos*.8)
   camera.translateZ(skylinePadding)
   motion.apply(camera, halfHeight)
   camera.updateMatrixWorld()
@@ -6245,7 +6295,12 @@ function driverImpact(car, impulse, otherCar, contact) {
   const force = clamp(impulse / 14500, .1, 1)
   if (impulse > 5500) {
     scatter(car, car, 0xff9944)
-    motion.kick(force)
+    const dx=(contact?.x??car.x)-car.x, dz=(contact?.z??car.z)-car.z
+    const length=Math.hypot(dx,dz)
+    const side=length>.05?(dx*cs-dz*sn)/length:0
+    const forward=length>.05?(dx*sn+dz*cs)/length:1
+    motion.kick(force,-side,forward*.55)
+    fx.impact(contact||car,level(car)+.58,0xffae55)
   } else if (impulse > 1200) fx.spray(car, level(car) + .6, 0xffbb60, 6)
   music.contact('crash', force)
   if(cupSession||derby?.car===car)return
@@ -6256,7 +6311,7 @@ function driverImpact(car, impulse, otherCar, contact) {
       if(contact && level(car)<1.5)destructibles.shock(contact,0,Math.min(120,impulse/160),4.5)
       music.contact('blast',.58)
     }
-    flash('#ffad45')
+    if(impulse>14500)flash('#ffad45')
     damageHull(Math.min(28, impulse / 1100) * (car.reinforced ? 0.55 : 1),
       otherCar ? 'Vehicle collision' : 'High-speed crash')
     if (otherCar && impulse > 11000 && witnessed(car)) crime(8)
@@ -6267,6 +6322,7 @@ initPhysics(driverImpact, (o,speed)=>{
   music.contact('land',Math.min(.9,speed*.08)*nearVolume(o,24),stereoPan(o))
   if(speed>6){
     fx.spray(o,.1,0xffbd66,4)
+    if(speed>10)fx.impact(o,level(o)+.12,0xffda92)
     motion.kick(Math.min(.64,speed*.038)*(1-T.MathUtils.smoothstep(dist(o,player()),2,16)),0,-1)
   }
 }, den)
@@ -7071,6 +7127,7 @@ function combat(dt) {
         music.contact(wet?'wet':'land',landingForce)
         if (landingForce > .45) {
           motion.kick(landingForce * .56,0,-1)
+          fx.impact(host,level(host)+.1,wet?0x9fe5ff:0xffe6af)
           fx.shockwave(host,level(host),1.2+landingForce*1.6,wet?0x88dada:0xc9a288,.38)
           fx.spray(host,level(host),0xab9d8e,Math.ceil(15*landingForce))
           for(const o of props){
@@ -8059,7 +8116,7 @@ function draw(dt = 0, teach = true) {
   const render = () => renderCover(() => pixels.draw(scene, camera, inside ? null : life.faults, null, foreground))
   if (shutdown || scan) render()
   else if (doorScene) renderDoorway(doorScene.elapsed,[host],[],[],render)
-  else renderAnimation(time, bots, cars, props, heading===null ? render : () => renderUpperBody(host.g,heading,render))
+  else renderAnimation(time, bots, cars, props, heading===null ? render : () => renderUpperBody(host.g,heading,render),activeStrike()?null:host)
   if(shutdown)return shutdown.resetPose()
   life.draw(p, camera, inside || scan || cupSession || (jade && data.jade.step===0))
   if (scan) inspector.render(dt)

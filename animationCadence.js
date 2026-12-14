@@ -36,7 +36,7 @@ export function steppedAnimation() {
     }
   }
 
-  return function renderAt(time, actors, vehicles, cargo, render) {
+  return function renderAt(time, actors, vehicles, cargo, render, player) {
     const frame = animationFrame(time)
     try {
       for (const group of [actors,vehicles,cargo]) {
@@ -47,7 +47,9 @@ export function steppedAnimation() {
           // no limb poses. Keep their movement and orientation continuous.
           if(group===cargo && !entity.tumble)continue
           const count=overridden.length
-          for (const child of root.children) sampleJoint(child,frame,group===cargo?0:1)
+          const gentleStride=entity===player && group===actors && entity.blend<.58
+          const poseFrame=gentleStride ? Math.floor(time*18+1e-8)+1e7 : frame
+          for (const child of root.children) sampleJoint(child,poseFrame,group===cargo?0:1)
           if(overridden.length!==count)updatedRoots.add(root)
         }
       }

@@ -1281,7 +1281,8 @@ export function robot(x, z, role, hero = false, ambient = false, variant) {
 export function stride(o, speed, dt) {
   o.blend = (o.blend || 0) + (Math.min(1, speed / 6) - (o.blend || 0)) * (1 - Math.exp(-dt * 13))
   const b = o.blend
-  o.phase += dt * (2.5 + Math.min(speed, 10) * 1.44)
+  o.phase += dt * Math.min(speed,10) * 1.95
+  o.idlePhase=(o.idlePhase||0)+dt*2.5
   const torso = o.g.children[0],
     head = o.g.children[5]
   if (o.hero) {
@@ -1289,16 +1290,18 @@ export function stride(o, speed, dt) {
     sash.rotation.x = 0.22 * Math.sin(o.phase * 1.6) - 0.54 * b
     sash.rotation.y = 0.24 * Math.cos(o.phase)
   }
-  head.rotation.y = 0.27 * Math.sin(o.phase * 0.43) * (1 - b)
+  head.rotation.y = 0.27 * Math.sin(o.idlePhase * 0.43) * (1 - b)
   head.position.y =
-    2 * o.g.children[1].position.y + 0.035 * Math.sin(o.phase) + 0.074 * b * Math.abs(Math.sin(o.phase))
+    2 * o.g.children[1].position.y + 0.035 * Math.sin(o.idlePhase) + 0.074 * b * Math.abs(Math.sin(o.phase))
   torso.rotation.set(-0.14 * b, 0.17 * Math.cos(o.phase) * b, 0.055 * b * Math.sin(o.phase))
   torso.position.y = 0.018 * Math.sin(o.phase) + 0.074 * b * Math.abs(Math.sin(o.phase))
   for (let i = 0; i < 2; i++) {
     let leg = o.g.children[i * 2 + 1],
       arm = o.g.children[i * 2 + 2],
       t = o.phase + i * Math.PI
-    leg.rotation.x = Math.sin(t) * 0.77 * b
+    // The stance leg sweeps at a nearly constant speed as the body moves.
+    // Only the opposite leg bends and lifts during recovery.
+    leg.rotation.x = Math.asin(Math.sin(t)) * .49 * b
     leg.rotation.z = 0
     leg.children[1].rotation.x = -0.96 * b * Math.max(0, Math.cos(t))
     arm.rotation.x = -Math.sin(t) * 0.72 * b
