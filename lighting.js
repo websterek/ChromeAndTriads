@@ -100,8 +100,8 @@ export function cityLighting({ blocks, fixtures, lights: signs, cars, bots, mark
     sources.sort((a, b) => a.score - b.score)
     volumes.sort((a, b) => a.priority - b.priority)
     const budget=u.lightBudget?.value||0
-    const lampLimit=budget===2?18:budget===1?24:lights
-    const casterLimit=budget===2?16:budget===1?22:casters
+    const lampLimit=budget>=3?12:budget===2?18:budget===1?24:lights
+    const casterLimit=budget>=3?10:budget===2?16:budget===1?22:casters
     u.numLights.value = Math.min(lampLimit, sources.length)
     u.numBoxes.value = Math.min(casterLimit, volumes.length)
     // Fade down to zero at the selection boundary, even as the nearest

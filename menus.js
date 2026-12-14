@@ -59,6 +59,19 @@ const paths = Object.fromEntries(Object.entries(sprites).map(([name, sprite]) =>
 export function icon(name) {
   return `<svg class="menu-icon" aria-hidden="true" viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="${paths[name] ?? paths.pixels}"/></svg>`
 }
+export function actionIcon(label) {
+  if(/back|close|cancel|leave|withdraw|exit/i.test(label))return 'close'
+  if(/map|track|locate|find|waypoint|direction/i.test(label))return 'map'
+  if(/bus|metro|rail|train|platform/i.test(label))return 'rail'
+  if(/car|garage|vehicle|parking|drive|repair/i.test(label))return 'car'
+  if(/mission|journal|recap|brief|story/i.test(label))return 'book'
+  if(/radio|signal|recording|call|message|inbox/i.test(label))return 'radio'
+  if(/buy|sell|trade|scrap|payment|reward/i.test(label))return 'parcel'
+  if(/recharge|heal|power|hack|link/i.test(label))return 'bolt'
+  if(/settings|volume|controls|configure/i.test(label))return 'settings'
+  if(/race|replay|continue|start|resume/i.test(label))return 'play'
+  return 'job'
+}
 
 export function describe(button, label, [name, hint, key]) {
   button.className = 'choice'

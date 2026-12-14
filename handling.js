@@ -33,7 +33,7 @@ export const handling = (c) => (c && chassis[c.heavy ? 'carrier' : c.tool || c.t
 // Store rotor lift separately from hull height. Reversing the lift switch
 // midway through a transition follows the same curve back to the ground.
 export function lift(c, dt) {
-  const height = c.height ?? 4.2
+  const height = c.liftSpan ?? c.height ?? 4.2
   const old = c.altitude || 0
   if (!old || old === height) c.lift = old / height
   const duration = c.type === 'Swift' ? 1.18 : c.type === 'Atlas' ? 1.34 : 0.85

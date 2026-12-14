@@ -1102,11 +1102,37 @@ body > canvas {
 }
 .city-map-canvas {
   position: relative;
-  width: min(100%, 55vh, 432px);
+  width: min(100%, 68vh, 540px);
   margin: 8px auto 0;
   overflow: hidden;
   box-shadow: 0 0 0 2px #426779, 0 0 0 4px #0b1828;
 }
+#map-you-label {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  translate: -50% 4px;
+  background: #070f20;
+  color: #b6ffee;
+  padding: 2px 4px;
+  font: 16px/1 var(--pixel-type);
+  white-space: nowrap;
+}
+.map-key #map-find-me {display: inline-flex;align-items: center;gap: 5px}
+.map-key #map-find-me .menu-icon {width: 16px;height: 16px}
+#panel button.menu-plain {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  min-height: 36px;
+  text-align: left;
+}
+#panel button.menu-plain .menu-icon {width: 16px;height: 16px;flex-shrink: 0}
+#objective-reason {display: block;color: #a4d5dd;max-width: 39ch;margin-top: 5px}
+#objective-reason:empty {display: none}
+#vehicle-alert {color: #ffc184;line-height: 1.25}
+#vehicle-alert:empty {display: none}
 .city-map-canvas #city {
   display: block;
   width: 100%;

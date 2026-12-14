@@ -678,6 +678,22 @@ function planHighway(o) {
 }
 function planTraffic(host, roadSlip) {
   cycle++
+  const blocks=new Map()
+  const trafficCell=(x,z)=>Math.floor(x/24)+128*Math.floor(z/24)
+  for(const car of cars){
+    const key=trafficCell(car.x,car.z)
+    let group=blocks.get(key)
+    if(!group)blocks.set(key,group=[])
+    group.push(car)
+  }
+  function* nearbyTraffic(car){
+    for(let z=Math.floor((car.z-35)/24);z<=Math.floor((car.z+35)/24);z++){
+      for(let x=Math.floor((car.x-35)/24);x<=Math.floor((car.x+35)/24);x++){
+        const group=blocks.get(x+z*128)
+        if(group)yield* group
+      }
+    }
+  }
   // Pedestrians already crossing have priority. Those on the sidewalk
   // check approaching traffic in life.walk before stepping into a lane.
   const crossing = bots.filter(
@@ -732,7 +748,7 @@ function planTraffic(host, roadSlip) {
     const local = dist(o, observer) < 54
     let blocker = null
     if (o.pass) {
-      for (const c of cars) if (c !== o) guardPass(o, c)
+      for (const c of nearbyTraffic(o)) if (c !== o) guardPass(o, c)
       for (const b of crossing) guardPass(o, b)
       for (const b of props) if (level(b) < 1.3) guardPass(o, b)
       if (!driver) guardPass(o, observer)
@@ -759,7 +775,7 @@ function planTraffic(host, roadSlip) {
       if (!driver) yieldTo(observer, 1.9, 4)
       if (o.dangerUntil > clock) o.limit = Math.min(o.limit, 4)
     }
-    for (const c of cars) {
+    for (const c of nearbyTraffic(o)) {
       if (
         c === o ||
         Math.abs(c.x - o.x) > (c === driver || c.priority ? 35 : 19) ||
@@ -792,12 +808,12 @@ function planTraffic(host, roadSlip) {
       }
       if (f < 0 || f > 18) continue
       const along = v.x * o.fx + v.y * o.fz
-      const same = c.step && c.axis === o.axis && !c.pass
       const dot = c.step ? o.fx * c.fx + o.fz * c.fz : 0
+      const same = c.step && !c.pass && (c.road===o.road || dot>.88 && Math.abs(l)<2.05)
       // Only vehicles occupying the lane constrain following distance.
       const cross = Math.abs(o.fx * Math.cos(c.angle) - o.fz * Math.sin(c.angle))
       const width =
-        !c.step || c.wait > 0.6 || c.pass ? 2.48 + 1.42 * cross : same ? 4 : dot < -0.6 ? 2.45 : 2.9
+        !c.step || c.wait > 0.6 || c.pass ? 2.28 + 2.35 * cross : same ? 2.9 : 2.25 + 2.05*cross
       // Preserve room for a merging car to pass a pedestrian near the crossing.
       const merging =
         !same &&
@@ -853,10 +869,10 @@ function planTraffic(host, roadSlip) {
       // A stopped car waiting farther back must not reserve the junction.
       if (own <= 4 || (other > 7 && c.wait > 1.2)) continue
       if (own < 10 && other < 12) o.limit = Math.min(o.limit, dot < -0.4 ? 3.7 : 5.5)
-      const arrival = own/o.step-Math.min(.85,o.wait*.14)
-      const crossArrival = other/c.step-Math.min(.85,c.wait*.14)
+      const arrival = own/o.step-Math.min(1.7,o.wait*.24)
+      const crossArrival = other/c.step-Math.min(1.7,c.wait*.24)
       const yields = other <= 4 || arrival > crossArrival+.18 ||
-        (Math.abs(arrival-crossArrival)<=.18 && o.axis>c.axis)
+        (Math.abs(arrival-crossArrival)<=.18 && (o.axis>c.axis || o.axis===c.axis && o.routeSeed>c.routeSeed))
       if (yields && crossArrival < arrival+1.6)
         o.limit = Math.min(o.limit, Math.max(0, (own - (dot < -0.45 ? 8 : 6)) * 1.5))
     }
@@ -994,7 +1010,8 @@ function liftWithClearance(car, dt) {
   for (const [x,z] of [[0,0],[-1,-2.16],[1,-2.16],[-1,2.16],[1,2.16]]) {
     const point = hull.getWorldPoint({x,y:z})
     const height = collisionHeight(car,z)
-    const from = previous + height, to = car.altitude + height
+    const floor=car.supportY||0
+    const from = floor+previous+height, to = floor+car.altitude+height
     const blocked = ceilingAbove(point.x,point.y,from,to,.12) < Infinity ||
       deckSurfaces(point.x,point.y).some(deck=>{
         const underside=deck.height-deckSlab(deck.route)
@@ -1160,8 +1177,10 @@ export function simulate(dt, ride, person, gas, turn, brake, closedCourse = fals
     }
     const travel=o.suspension?.travel || 0
     o.g.position.y+=travel
-    const slope =
+    const grade =
       o.deck === undefined ? 0 : Math.atan((deckHeight(o.z + 1, o.deck) - deckHeight(o.z - 1, o.deck)) / 2)
+    o.deckPitch=(o.deckPitch||0)+(grade-(o.deckPitch||0))*(1-Math.exp(-dt*13))
+    const slope=o.rampDrop?0:o.deckPitch
     o.g.rotation.set(
       (o.hop ? (o.hop - .6) * .45 : o.rampDrop ? o.rampDrop.pitch : o.altitude ? o.pitch || 0 : o.suspension?.pitch || 0) - slope * Math.cos(o.angle) + o.shake * 0.055 * Math.sin(clock * 31),
       o.angle,

@@ -49,7 +49,7 @@ export function emergencyService({ life, data, tip, earn, tone, alarm, damage, e
     calls.add(c)
     return c
   }
-  function ignite(target, liable = false, secondary = false) {
+  function ignite(target, liable = false, secondary = false, cause = 'Engine overheated') {
     if (
       !target ||
       target.burning ||
@@ -70,7 +70,11 @@ export function emergencyService({ life, data, tip, earn, tone, alarm, damage, e
     c.secondary = secondary
     c.name = c.facade ? 'Building fire' : 'Vehicle fire'
     c.strength = 0.6
-    if (!c.facade) c.fuse = target.damage >= .8 ? 18 : 26
+    if (!c.facade) {
+      c.fuse = target.damage >= .8 ? 18 : 26
+      c.cause=cause
+      target.fireCall=c
+    }
     c.panic = 0
     if (c.facade) {
       c.x += target.dx * 0.9
@@ -94,6 +98,7 @@ export function emergencyService({ life, data, tip, earn, tone, alarm, damage, e
     if (c.kind === 'fire') {
       fires.delete(c)
       c.target.burning = false
+      c.target.fireCall=null
       c.target.coolFire = now + 95
       if (helped) {
         if (!c.liable) {
@@ -198,8 +203,8 @@ export function emergencyService({ life, data, tip, earn, tone, alarm, damage, e
       if (!c.progress) c.fuse -= dt
       if (c.fuse <= 0) {
         finish(c)
-        explode(c.target)
-        if (!inside && dist(c,p)<32) tip('Vehicle exploded')
+        explode(c.target,c.cause)
+        if (!inside && c.target!==ride && dist(c,p)<32) tip('Vehicle exploded • '+c.cause)
         return
       }
       if (!c.evacuateWarning && c.fuse <= 6 && dist(c,p)<32) {
@@ -267,7 +272,7 @@ export function emergencyService({ life, data, tip, earn, tone, alarm, damage, e
     for (const o of cars)
       if (o.overheat) {
         o.overheat = false
-        if (!inside && !protectedRun && dist(o, p) < 45) ignite(o, true)
+        if (!inside && !protectedRun && dist(o, p) < 45) ignite(o,true,false,'Collision damaged the engine')
       }
     if (free && !fires.size && !life.faults.size && (ambient -= dt) <= 0) {
       if (ambientCall(p)) {

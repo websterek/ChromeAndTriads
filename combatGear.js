@@ -24,10 +24,13 @@ export function meleeArc(source,x,z,item,finisher=false){
 export function swingEffects(scene){
   const arc=new T.Mesh(new T.RingGeometry(.87,1,24,1,-1,2),
     new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthWrite:false}))
+  const fill=new T.Mesh(new T.BufferGeometry(),
+    new T.MeshBasicMaterial({side:T.DoubleSide,transparent:true,depthWrite:false}))
+  const edge=new T.Mesh(new T.BoxGeometry(.115,.12,1),new T.MeshBasicMaterial())
   const widths=new Map()
-  arc.visible=false
-  scene.add(arc)
-  let edge,slash,lastCut=-2,chain=0,started=-2,actor
+  arc.visible=fill.visible=edge.visible=false
+  scene.add(fill,arc,edge)
+  let slash,lastCut=-2,chain=0,started=-2,actor
   function begin(o,x,z,item,time,y){
     actor=o
     started=time
@@ -39,31 +42,38 @@ export function swingEffects(scene){
     slash.y=y
     const {half,reach,angle}=slash
     if(!widths.has(half)){
-      if(!widths.size)arc.geometry.dispose()
-      widths.set(half,new T.RingGeometry(finish?.76:.87,1,36,1,-half,2*half))
+      if(!widths.size){arc.geometry.dispose();fill.geometry.dispose()}
+      widths.set(half,{
+        arc:new T.RingGeometry(finish?.76:.87,1,36,1,-half,2*half),
+        fill:new T.CircleGeometry(1,24,-half,2*half),
+      })
     }
-    arc.geometry=widths.get(half)
+    const shape=widths.get(half)
+    arc.geometry=shape.arc
+    fill.geometry=shape.fill
     arc.rotation.set(-Math.PI/2,0,angle)
     arc.material.color.setHex(finish?0xffce68:item?.color??0xffdc4f)
     arc.position.set(o.x,y,o.z)
     arc.scale.setScalar(reach)
-    if(katana&&!edge){
-      edge=new T.Mesh(new T.BoxGeometry(.115,.12,1),new T.MeshBasicMaterial())
-      scene.add(edge)
-    }
+    fill.rotation.copy(arc.rotation)
+    fill.position.copy(arc.position)
+    fill.scale.copy(arc.scale)
+    fill.material.color.copy(arc.material.color)
     return {slash,chain}
   }
   function tick(o,time,shots,parry){
     const t=(time-started)/.27
     arc.visible=actor===o&&t>=0&&t<1
-    if(edge)edge.visible=arc.visible&&chain>0
+    fill.visible=arc.visible
+    edge.visible=arc.visible&&!!chain
     if(!arc.visible)return
     arc.material.opacity=1-t
+    fill.material.opacity=.31*(1-t)
     if(!chain)return
     const {half,reach,angle,origin,y}=slash
     const a=angle+half*(2*t-1)*(chain===2?-1:1)
-    edge.scale.z=reach-.5
-    edge.position.set(origin.x+Math.cos(a)*(reach+.5)/2,y,origin.z-Math.sin(a)*(reach+.5)/2)
+    edge.scale.z=reach-.28
+    edge.position.set(origin.x+Math.cos(a)*(reach+.28)/2,y,origin.z-Math.sin(a)*(reach+.28)/2)
     edge.rotation.y=a+Math.PI/2
     edge.material.color.copy(arc.material.color)
     if(t>.8||Math.abs(y-1.3)>1.3)return
@@ -79,7 +89,7 @@ export function swingEffects(scene){
     actor=null
     chain=0
     arc.visible=false
-    if(edge)edge.visible=false
+    fill.visible=edge.visible=false
   }
   return {begin,tick,reset}
 }

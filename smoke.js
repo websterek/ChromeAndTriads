@@ -567,7 +567,20 @@ process.argv.includes('--zero-day') ? `
  assert.equal(data.jade.stock[0],0)
  panel.close()
  attack(true);assert(attackTime<0)
- link();check(1)
+ const dockWorker=jade.goal()
+ const oldSentry=[sentry.x,sentry.z], sentryAngle=sentry.g.rotation.y
+ place(sentry,dockWorker.x,dockWorker.z+1)
+ sentry.g.rotation.y=0
+ assert(witnessed(dockWorker,true),'an officer facing the tether can report it')
+ sentry.g.rotation.y=Math.PI
+ assert(!witnessed(dockWorker,true),'an officer looking away cannot see the tether')
+ sentry.g.rotation.y=0
+ link()
+ assert(heat>0&&possessionAlarmUntil>time)
+ place(sentry,...oldSentry)
+ sentry.g.rotation.y=sentryAngle
+ heat=0
+ check(1)
  assert(!film && !$('comms').hidden, 'the dock encounter keeps the street camera and plays live dialogue')
  assert(!jade.present(jade.crew.vane) && !jade.allowed(jade.crew.vane))
  const oldTalon={x:talon.x,z:talon.z},count=cars.length
@@ -2556,8 +2569,14 @@ assert(panel.open && panel.className==='settings' && !panel.menuParent)
 panel.close()
 cityMap()
 assert(panel.actions.length<=7)
-assert(panel.innerHTML.includes('width="216" height="216"'))
+assert(panel.innerHTML.includes('width="270" height="270"'))
+assert(panel.innerHTML.includes('map-find-me'))
 assert(!$('map-player-pulse').hidden && $('map-player-pulse').style.left.endsWith('%'))
+$('map-find-me').onclick()
+assert(panel.innerHTML.includes('City map'))
+assert.equal($('map-player-pulse').style.left,'50%')
+assert.equal($('map-player-pulse').style.top,'50%')
+cityMap()
 const mapCanvas=$('city')
 mapCanvas.clientWidth=mapCanvas.clientHeight=432
 const stop=fieldStops[0]
@@ -3675,7 +3694,24 @@ for(const [i,craft] of airService.fleet.entries()){
  assert.equal(ride.altitude,0)
  key('KeyF');assert(!ride);boardFrame(1)
 }
-console.log('Flight deck, air traffic, boarding, altitude, water refusal and landing OK')
+const roofLot=airService.roofLots[0]
+const roofCraft=roofLot.bays[0]
+assert.equal(roofCraft.platform,roofLot.roof)
+assert(airService.parked(roofLot).includes(roofCraft))
+place(hero,roofCraft.x+1.9,roofCraft.z)
+hero.upper=roofLot.roof
+hero.altitude=hero.g.position.y=roofLot.roof.h
+key('KeyF');assert.equal(ride,roofCraft)
+boardFrame(1)
+key('KeyV');assert(roofCraft.flying)
+for(let n=0;n<85;n++)simulate(1/60,ride,host,0,0,false)
+assert(roofCraft.altitude>5)
+key('KeyV');assert(!roofCraft.flying && roofCraft.landingRoof===roofLot.roof)
+for(let n=0;n<85;n++)update(1/60)
+assert.equal(roofCraft.platform,roofLot.roof)
+assert.equal(level(roofCraft),roofLot.roof.h)
+assert(airService.parked(roofLot).includes(roofCraft))
+console.log('Flight deck, air traffic, boarding, altitude, water refusal and rooftop landing OK')
 `
   : process.argv.includes('--feel')
   ? `
@@ -4325,6 +4361,7 @@ import { topple, shatter } from './destruction.js'
   stepFight(33)
   assert.equal(fights.shots.length,1)
   assert.equal(health,86,'projectile travels before impact')
+  state.ready=time+2
   jump=2
   stepFight(58)
   assert.equal(health,86)

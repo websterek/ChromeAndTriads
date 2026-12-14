@@ -110,7 +110,7 @@ function publicParking() {
 }
 
 export function flightService() {
-  const lots = [], publicFleet = []
+  const lots = [], roofLots=[], publicFleet = []
   function openLots(attachBody) {
     lots.push(...publicParking())
     publicFleet.push(...lots.flatMap(lot=>lot.bays))
@@ -118,7 +118,8 @@ export function flightService() {
     all.push(...publicFleet)
   }
   function parked(lot) {
-    return publicFleet.filter(c=>!c.altitude && !c.flying && !c.burning && dist(c,lot)<5.5)
+    return publicFleet.filter(c=>!c.altitude && !c.flying && !c.burning &&
+      Math.abs((c.supportY||0)-(lot.roof?.h||0))<.15 && dist(c,lot)<5.5)
   }
   const fleet = [buildCraft('Swift', 16, 8, 7.2, 2.15, 16), buildCraft('Atlas', 18, -34, 5.4, 1.22, 8)]
   // Civilian flights follow the wide avenues above player airspace. Parallel
@@ -141,10 +142,34 @@ export function flightService() {
     }
   }
   const all = [...fleet]
+  function openRoofLots(roofs,attachBody){
+    for(const roof of roofs){
+      const {cx,cz,h}=roof
+      const craft=buildCraft('Swift',cx-3.5,cz-4,7.2,2.15,16)
+      Object.assign(craft,{platform:roof,supportY:h})
+      craft.g.position.y=h
+      attachBody(craft)
+      const pad=voxels(.25,f=>{
+        for(const x of [-10,10])f(x,0,-12,1,1,25,'#57d5cb')
+        for(const z of [-12,12])f(-10,0,z,21,1,1,'#57d5cb')
+        f(-4,0,-5,1,1,11,ice); f(4,0,-5,1,1,11,ice); f(-4,0,0,9,1,1,ice)
+      })
+      pad.scale.y=.12
+      pad.position.set(craft.x,h+.019,craft.z)
+      scene.add(pad)
+      const landing={x:cx+3.6,z:cz+2.9,h}
+      const shuttle=flights[roofLots.length]
+      if(shuttle)shuttle.pad=landing
+      roofLots.push({name:'Rooftop flight parking',x:craft.x,z:craft.z,roof,pad,landing,bays:[craft]})
+      publicFleet.push(craft)
+      all.push(craft)
+    }
+  }
   function draw(t, p, hidden, reach=0, view=gameplayView) {
     for (const lot of lots) {
       lot.pad.visible = lot.beacon.visible = !hidden && dist(lot,p)<Math.max(85,reach)
     }
+    for(const lot of roofLots)lot.pad.visible=!hidden&&view.contains(lot.x,lot.roof.h,lot.z,5)
     for (const craft of all) {
       const blend = (craft.altitude || 0) / craft.height
       for (const { mesh, side, offset } of craft.pods) {
@@ -153,7 +178,23 @@ export function flightService() {
         mesh.rotation.x = blend * (Math.min(0.35, (craft.speed || 0) * 0.014) - (craft.pitch || 0) + side * (craft.bank || 0) * .32)
       }
     }
-    for (const { g, street, length, phase, alt } of flights) {
+    for (const { g, street, length, phase, alt, pad } of flights) {
+      if(pad){
+        const cycle=(t+phase*18)%48
+        const approach=Math.min(1,cycle/7), leave=Math.max(0,Math.min(1,(cycle-34)/8))
+        const travel=approach<1?1-approach:leave
+        const horizontal=Math.max(0,(travel-.36)/.64)
+        const progress=horizontal*horizontal*(3-2*horizontal)
+        const y=pad.h+Math.min(1,travel/.36)*24
+        const x=pad.x+(leave>0?1:-1)*progress*65
+        const z=pad.z+progress*28
+        g.visible=!hidden&&cycle<42&&view.contains(x,y+1,z,4)
+        if(g.visible){
+          g.position.set(x,y,z)
+          g.rotation.set(.03*progress,Math.PI*.5*(leave>0?1:-1),0)
+        }
+        continue
+      }
       const radius = 2.5,
         half = length + Math.PI * radius
       const d = (t * 14 + phase * 2 * half) % (2 * half)
@@ -179,5 +220,5 @@ export function flightService() {
       g.rotation.set(0.05, yaw - angle + (sign === 1 ? Math.PI : 0), -.32 * Math.sin(angle), 'YXZ')
     }
   }
-  return { fleet, draw, flights, openLots, lots, parked, publicFleet }
+  return { fleet, draw, flights, openLots, openRoofLots, lots, roofLots, parked, publicFleet }
 }

@@ -203,7 +203,7 @@ export function pixelPass(renderer) {
   })
   const litInset = lit.clone()
   function resizeTargets(){
-    const grid=pixelGrid(width,height,fine,quality===2?1:0)
+    const grid=pixelGrid(width,height,fine,Math.max(0,quality-1))
     copy.uniforms.pixelScale.value=grid.scale
     buffer.setSize(grid.width,grid.height)
     lit.setSize(grid.width,grid.height)
@@ -221,11 +221,11 @@ export function pixelPass(renderer) {
         slow=stable=0
         return
       }
-      const slowFrame=quality===0 ? .025 : .031
+      const slowFrame=quality===0 ? .025 : quality===1 ? .031 : .043
       slow=dt>slowFrame?slow+Math.min(dt,.055):Math.max(0,slow-dt*1.6)
       stable=dt<.02?stable+dt:0
-      const delay=quality===0 ? .22 : .36
-      if(quality<2 && slow>delay)quality++
+      const delay=quality===0 ? .22 : quality===1 ? .36 : .72
+      if(quality<3 && slow>delay)quality++
       else if(quality>0 && stable>2.5)quality--
       else return
       slow=stable=0

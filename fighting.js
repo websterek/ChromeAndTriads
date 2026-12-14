@@ -224,10 +224,10 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
     }
     const sight = d < range && lineOpen(o, target, 0.17)
     if (!s.attack && !s.recovery && sight && time >= s.ready && (melee || !brawler)
-        && ![...fighters.values()].some(other=>other.attack && time-other.attack.start<(pressure>=3?.23:.34))) {
-      const duration = melee ? .48 : pressure >= 3 ? .47 : pressure ? .57 : .67
+        && ![...fighters.values()].some(other=>other.attack && time-other.attack.start<(pressure>=3?.19:.27))) {
+      const duration = melee ? .48 : pressure >= 3 ? .38 : pressure ? .49 : .56
       s.attack = { start: time, duration, melee, dx: d ? dx : 0, dz: d ? dz : -1, distance: d,
-        speed: pressure >= 3 ? 17 : 13 }
+        speed: pressure >= 3 ? 19 : 15 }
       s.cue.geometry = melee ? arc : ring
       s.cue.visible = s.hand.visible = true
       tone(melee ? 180 : 490)
@@ -266,7 +266,7 @@ export function streetFights({ move, fx, tone, sound, alarm, impact, hitCover, t
       if (t >= 1) {
         s.attack = null
         s.recovery = { ...a, start: time }
-        s.ready = time + (a.melee ? 1.06 : pressure >= 3 ? .9 : pressure ? 1.28 : 1.65)
+        s.ready = time + (a.melee ? 1.06 : pressure >= 3 ? .73 : pressure ? .99 : 1.3)
         s.turn *= -1
         if (a.melee) {
           const x = p.x - o.x,

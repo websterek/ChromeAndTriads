@@ -55,6 +55,28 @@ const orders=[
   'Kael has your head and the crew’s backup keys. Recover them before he destroys the evidence.',
   'The core recovery is complete. You can take local contracts or contest syndicate turf from the journal.',
 ]
+const reasons = [
+  'Borrow a dock worker’s body to get past Kael’s guards.',
+  'Give Tweak time to copy the records that identify the buyers.',
+  'The van is a getaway ride to Tweak’s workshop.',
+  'Tweak can use the auction records to trace your stolen body.',
+  'The Firewall Breaker lets you take Torq’s heavily protected guard.',
+  'The Weld-Brute gives you the armor to confront Torq.',
+  'Torq is using your right arm as a weapon.',
+  'Recover your right arm to use its Plasma-Repeater in other chassis.',
+  'Detective 404’s badge gets you into the precinct.',
+  'A cleaning robot can reach Vane behind the service door.',
+  'Vane’s credentials open the evidence vault.',
+  'Metro-Security is keeping your legs in this vault.',
+  'Get the legs out before Metro-Security closes in.',
+  'Sterling is on the guest list for the casino.',
+  'Your torso is the prize at Lady Silicone’s table.',
+  'Get past the guards and retrieve your reactor and armor.',
+  'Kael sealed the lifts. The cargo booster gets you to his floor.',
+  'The auction records show the guards who sold out their crew.',
+  'Kael can destroy your head unless you disable the detonator.',
+  'Your tactical head is the last missing piece.',
+]
 const goods=['Liquid Gold','Black Ice','Zero-Day Chips','Virgin Silicon']
 const recaps=[
   [0,'Betrayed at the docks','Kael-Zero betrayed Vex and sold off his body. Tweak rescued Vex’s surviving core. Vex needs a body to borrow and a way to find the buyers.'],
@@ -483,10 +505,12 @@ export function zeroDay(data,a){
   }
   function objective(){
     const why=orders[chapter()]
-    if(a.atHome())return {title:'Leave Wrench-Monkey’s Loft',hint:a.host().altitude>0?'Take the lift down to the garage':'Exit the garage and follow the gold marker',why}
+    if(a.atHome())return {title:'Leave Wrench-Monkey’s Loft',hint:a.host().altitude>0?'Take the lift down to the garage':'Exit the garage and follow the gold marker',why,reason:'Start at the docks to find out who bought your body.'}
     return {title:d.step===20&&d.raid==null?'New Kowloon-7':goal()?.name||current()[2],
-      hint:d.emp?'Safe disabled • Strike Kael with X':d.raid!=null?(d.ghost?'Civilian only • ':'')+'E to take '+regions[d.raid]:stepHint(),why}
+      hint:d.emp?'Safe disabled • Strike Kael with X':d.raid!=null?(d.ghost?'Civilian only • ':'')+'E to take '+regions[d.raid]:stepHint(),why,reason:reason()}
   }
+  const reason=()=>d.raid!=null&&d.step===20
+    ? 'Win the district to strengthen the Crimson Circuit’s hold on the city.' : reasons[d.step]||''
   function journal(){
     const next=objective()
     const active=a.hasJob()
@@ -516,7 +540,7 @@ export function zeroDay(data,a){
     buttons.push(['Communicator',a.comms,['mail','Read campaign orders and discover district leads','P']])
     const recovered=parts.filter((p,i)=>d.step>=[8,12,16,20][i])
     menu('Mission journal','<section class="jade-next"><small>'+chapters[chapter()]+'</small><h3>'+next.title+'</h3><p>'+
-      next.hint+'</p><p>'+next.why+'</p></section><p>'+recap+'</p>'+(active?'<p><strong>Active job</strong> · '+active+'</p>'
+      next.hint+'</p>'+(next.reason?'<p>'+next.reason+'</p>':'')+'<p>'+next.why+'</p></section><p>'+recap+'</p>'+(active?'<p><strong>Active job</strong> · '+active+'</p>'
         :relay?'<p><strong>Tracked district lead</strong> · Lost Frequency • '+relay.site+'</p>':'')+
       (d.step>=4?'<p>Chassis recovered '+recovered.length+' / '+parts.length+(recovered.length?' · '+recovered.join(', '):'')+'</p>':''),
       buttons,'jade-journal')
@@ -625,12 +649,14 @@ export function zeroDay(data,a){
       text('chapter','SAFEHOUSE  •  L JOURNAL')
       text('case','Wrench-Monkey’s Loft')
       text('task',h.altitude>0?'Take the lift down to the garage':'Exit the garage to follow the gold marker')
+      text('objective-reason','Start at the docks to find out who bought your body.')
       return
     }
     if(!a.available())return
     text('chapter',(chapter()===6?'FREE ROAM':'CH '+(chapter()+1)+' / 6')+'  •  L JOURNAL')
     text('case',chapters[chapter()])
     text('task',a.ride()&&d.step!==3?'Drive to the marker • F to exit':objective().hint)
+    text('objective-reason',reason())
     text('district',regions[district()])
     if(h!==hero&&!h.machine)text('vitals','SHELL '+Math.ceil(a.hull())+'   LINK '+Math.floor(a.energy())+'   '+(heavy()?'DRAIN':Math.floor(heatTime/1.8)+(language==='pl'?'% PRZEGRZANIA':'% HEAT')))
     if(warning.visible)text('broadcast',attacker.name+' • Move out of the red ring')
