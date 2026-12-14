@@ -110,7 +110,7 @@ export function neighborhood(data, api) {
       ['Clinic • Chassis services',()=>api.track({...clinic,name:'Clinic • Neural socket'})],
     ],'phone',null,open)
   }
-  function open(section){
+  function open(section,back=null){
     const summary='Street cred '+s.cred+'/100 · ₡'+data.cash
     const pages={
       'Jobs & friends':[
@@ -119,10 +119,12 @@ export function neighborhood(data, api) {
         ['Karaoke  /  Darts & cards',()=>api.track({...club,name:'Karaoke • inside right booth'})],
       ],
       'Money & property':[
-        ['Last Call  /  Club business',business],
+        ['Last Call nightclub',business,['radio',s.business?'Collect earnings or resupply':'Buy for ₡800']],
         ['Union  /  Banking & shares',bank],
-        ['Arcade  /  Operator',arcadeBusiness],
-        ['Night Crew  /  Home & gym',()=>api.track({...den,name:'Night Crew • lift to loft, gym by car'})],
+        ['Arcade business',arcadeBusiness,['play',s.arcadeOwned?'Collect earnings or resupply':'Buy for ₡1,200']],
+        [s.home?'Find apartment':'Find garage housing counter',
+          ()=>api.track({...den,name:data.jade?'Wrench-Monkey’s Loft':'Night Crew  /  Loft'}),
+          ['home',s.home?'Take the lift beside the gym':'Ask at the garage counter to buy the loft']],
       ],
       'Local services':[
         ['Clinic  /  Implants',()=>api.track({...clinic,name:'Clinic • implants at counter'})],
@@ -136,11 +138,12 @@ export function neighborhood(data, api) {
       ],
     }
     if(typeof section==='string' && Object.hasOwn(pages,section))
-      return menu(section,summary,pages[section],'phone',null,open)
+      return menu(section,summary,pages[section],'phone',null,()=>open('',back))
     menu('The Block',summary+'<br>'+news(),[
       ...(route?[[route.name,()=>api.track(route)],['Cancel local job',cancel]]:[]),
-      ...Object.keys(pages).map(page=>[page,()=>open(page)]),
-    ],'phone')
+      ...Object.keys(pages).map(page=>[page,()=>open(page,back),
+        page==='Money & property'?['home','Housing, business ownership and banking']:undefined]),
+    ],'phone',null,back)
   }
   function finish(sum,cred){
     cancel()

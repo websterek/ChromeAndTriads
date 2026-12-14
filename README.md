@@ -15,8 +15,10 @@ You are Vex-9. Kael-Zero has auctioned off your chassis. Tweak recovered your Gh
 * **Space** advances dialogue. **Esc** skips the current scene.
 * **WASD** moves. On foot, the legs face the direction of travel while the upper body aims toward the cursor. The cyan tick shows your aim.
 * **Q** starts Neural-Siphon. Select a body with the arrow keys and tap **Space** as the line crosses each cyan band. **R** ejects. A direct bolt purges the exposed Core. A purge costs 20% of your Scrap and any loose trade goods.
-* **E** operates the marked objective. **Space** locks a timed pulse. **X** strikes forward and **J** uses the active hand. After reclaiming the arm, empty that hand for the repeater. **F** boards or exits a vehicle.
+* **E** operates the marked objective. **Space** locks a timed pulse. **X** strikes forward and **J** uses the active hand. After reclaiming the arm, empty that hand for the repeater. **F** boards or exits a vehicle. The Core needs a compatible host to drive. The **Q** scanner shows which vehicle controls each robot can use.
 * **L** shows the next objective, memory log and recovered parts. **P** opens Scrap-Net. Prices change with district, time, story events, outages and police activity. Use the local maintenance bay to store goods. **F1** opens the guide.
+* **F3** opens The Block. Under **Money & property**, find the loft or manage the nightclub and arcade. This menu is also available from **Tab**.
+* **M → Places & transit** lists bus stops and metro and Skyrail stations. Set a waypoint, then go there to board.
 
 ## Campaign routes
 

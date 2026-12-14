@@ -38,7 +38,7 @@ const actors={
   tweak:['Tweak','Engineer',1,2],
 }
 const presence={
-  tweak:[3,4,16],dig:[0,1],lotus:[1,2],watch:[1,2],
+  tweak:[3,4,16],dig:[0,1,2,3],lotus:[1,2],watch:[1,2,3],
   brute:[5,6,7],torq:[5,6,7],detective:[8,9,10,11,12],
   janitor:[9,10,11,12],vane:[10,11,12],sterling:[13,14,15],
   samurai:[14,15],twin:[14,15],loyal:[17,18,19],guard:[17,18,19],kael:[17,18,19],
@@ -111,7 +111,7 @@ export function zeroDay(data,a){
   const target=()=>crew[targets[d.step]]
   let getaway
   const usableGetaway=()=>getaway && !getaway.burning && getaway.damage<.9
-  const boardingGetaway=()=>d.step===3 && usableGetaway() && !a.ride() && dist(a.player(),sites[0])<25
+  const boardingGetaway=()=>d.step===3 && usableGetaway() && a.canDrive() && !a.ride() && dist(a.player(),sites[0])<25
   function goal(){
     if(d.step===18&&d.emp)return crew.kael
     if(d.step===20)return d.raid!=null?sites[d.raid]:null
@@ -299,7 +299,7 @@ export function zeroDay(data,a){
       case 3:
         go(4,'Tweak decoded the auction ledger.',5000)
         play('auction',[
-          ['TWEAK','Hold it. You’re wearing somebody else’s face. Is that you, Vex?'],
+          ['TWEAK',exposed()?'You made it back in just your core. Good to see you, Vex.':'Hold it. You’re wearing somebody else’s face. Is that you, Vex?'],
           ['VEX-9','It’s me. You got the auction records. Who bought my body?'],
           ['TWEAK','Big Torq bought your right arm for its plasma rifle. Inspector Vane took your legs and locked them up as evidence.'],
           ['VEX-9','Where are my torso and head?'],
@@ -464,6 +464,8 @@ export function zeroDay(data,a){
       ...buttons,['Street jobs',a.jobs],['Ghost-Drive journal',journal]])
   }
   function stepHint(){
+    if(d.step===3 && usableGetaway() && !a.canDrive() && dist(a.player(),sites[0])<25)
+      return 'Link to a dock robot to drive, or head to the workshop without the van'
     if(d.step===3)return a.ride()?'Drive to the workshop and meet Tweak':boardingGetaway()
       ?'Board the hotwired van with F or head to the workshop on foot':'Meet Tweak at the workshop'
     if(d.step===2 && !usableGetaway())return 'Use E to plan a route on foot'

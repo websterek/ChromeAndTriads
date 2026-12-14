@@ -61,8 +61,8 @@ const entries={
     'Use arrows and Enter or click a choice. Esc goes back or closes a menu, and skips scenes. Space advances dialogue. Scroll to zoom. Hold Z for a wider view.',
     'Wybieraj strzałkami i Enterem lub klikaj. Esc wraca lub zamyka menu, a także pomija sceny. Spacja przewija dialog. Kółko zmienia zoom. Przytrzymaj Z, by zobaczyć więcej.'],
   crew:[1,'Tab  /  Night Crew','Tab  /  Ekipa',
-    'Choose a category to see its actions. The top line shows reputation, credits and your current objective. Esc returns to play.',
-    'Wybierz kategorię, by zobaczyć akcje. U góry znajdziesz reputację, kredyty i aktualny cel. Esc wraca do gry.'],
+    'Choose a category to see its actions. The small key labels are shortcuts you can use during play. Open The Block for housing and businesses. Esc returns to play.',
+    'Wybierz kategorię, by zobaczyć dostępne akcje. Małe etykiety pokazują skróty klawiszowe dostępne w trakcie gry. W Okolicy znajdziesz mieszkanie i firmy. Esc wraca do gry.'],
   journal:[1,'L  /  Journal','L  /  Dziennik',
     'Choose an active lead to track it. Open past chapters to catch up. Use the main case to restore your route after exploring.',
     'Wybierz aktywny wątek, aby go śledzić. Rozwiń wcześniejsze rozdziały, by przypomnieć sobie historię. Wróć do głównej sprawy po zwiedzaniu.'],
@@ -78,9 +78,9 @@ const entries={
   phone:[1,'P  /  Nightline','P  /  Nightline',
     'Open a conversation to read the offer. Choose a tracking option to change your route. Reading alone never accepts a job.',
     'Otwórz rozmowę, by przeczytać ofertę. Wybierz śledzenie, by zmienić trasę. Samo czytanie nie przyjmuje zlecenia.'],
-  block:[1,'F3  /  The Block','F3  /  Okolica',
-    'Street cred is separate from REP. Local jobs and businesses live here. Track one local job at a time. Save before quitting. Live jobs end on reload.',
-    'Rozgłos to osobna wartość niż REP. Tu znajdziesz lokalne zlecenia i firmy. Śledź jedno zlecenie naraz. Zapisz postępy przed wyjściem. Aktywne zlecenia kończą się po wczytaniu.'],
+  block:[0,'F3  /  The Block','F3  /  Okolica',
+    'Press F3 or choose The Block from the Tab menu. Open Money & property to find your loft or buy a business. At the garage, take the lift beside the gym to reach the loft.',
+    'Naciśnij F3 lub wybierz Okolicę w menu Tab. Wybierz Finanse i nieruchomości, aby znaleźć mieszkanie lub kupić firmę. W garażu do mieszkania prowadzi winda przy siłowni.'],
   garage:[1,'Garage','Garaż',
     'Stand at the counter to tune your ride or open your locker with I. Walk to the lift to visit the upper floor.',
     'Przy ladzie ulepszysz pojazd lub otworzysz schowek klawiszem I. Winda zabierze cię na piętro.'],
@@ -109,11 +109,11 @@ const entries={
     'Press E at the counter to trade. Select an item to see its price and requirements.',
     'Naciśnij E przy ladzie, aby handlować. Wybierz przedmiot, by sprawdzić cenę i wymagania.'],
   drive:[2,'Behind the wheel','Za kierownicą',
-    'F to board or leave. Steer with A/D, accelerate with W, hold S to brake into reverse. Space brakes. In cars, brake while turning at speed to slide. Rain reduces grip. Watch speed and boost at bottom right. N changes stations, comma goes back, period skips a song and F6 opens the tuner.',
-    'F wsiada lub wysiada. Kieruj A/D, przyspieszaj W, przytrzymaj S, by zahamować i zacząć cofać. Spacja hamuje. W samochodzie hamuj na zakręcie przy dużej prędkości, by wpaść w poślizg. Deszcz zmniejsza przyczepność. Prędkość i dopalacz są na dole po prawej. N zmienia stację, przecinek cofa, kropka pomija utwór, a F6 otwiera radio.'],
+    'Check vehicle access in the Q scanner. The exposed Core needs a compatible host. Engineers can use work rigs. F to board or leave. Steer with A/D, accelerate with W, hold S to brake into reverse. Space brakes. In cars, brake while turning at speed to slide. Rain reduces grip. Watch speed and boost at bottom right. N changes stations, comma goes back, period skips a song and F6 opens the tuner.',
+    'Skaner Q pokazuje, jakie pojazdy może prowadzić robot. Rdzeń musi przejąć odpowiednie ciało. Roboty techniczne obsługują maszyny robocze. F pozwala wsiąść lub wysiąść. Kieruj A/D, przyspieszaj W, przytrzymaj S, by zahamować i zacząć cofać. Spacja hamuje. W samochodzie hamuj na zakręcie przy dużej prędkości, by wpaść w poślizg. Deszcz zmniejsza przyczepność. Prędkość i dopalacz są na dole po prawej. N zmienia stację, przecinek cofa, kropka pomija utwór, a F6 otwiera radio.'],
   flight:[2,'Lift off','Start',
-    'Y opens the vehicle market. Buy once, then request delivery on a clear street. C recalls a purchased Talon. Flight parking marks free aircraft. F boards, V takes off or lands.',
-    'Y otwiera giełdę pojazdów. Po zakupie zamów dostawę na wolną ulicę. C przywołuje kupionego Talona. Parking lotniczy wskazuje darmowe maszyny. F pozwala wsiąść, V startuje lub ląduje.'],
+    'Y opens the vehicle market. Buy once, then request delivery on a clear street. C recalls a purchased Talon. Flight parking marks free aircraft. Link to a Courier, Scout or Officer to fly while your chassis is missing. F boards, V takes off or lands.',
+    'Y otwiera giełdę pojazdów. Po zakupie zamów dostawę na wolną ulicę. C przywołuje kupionego Talona. Parking lotniczy wskazuje darmowe maszyny. Dopóki nie odzyskasz swojego ciała, do lotu przejmij kuriera, zwiadowcę lub funkcjonariusza. F pozwala wsiąść, V pozwala wystartować lub wylądować.'],
   scan:[2,'Q  /  Scanner','Q  /  Skaner',
     'Select with arrows. Tap Space each time the line crosses cyan. V before the first lock jams a character or makes a device a decoy. Check the risk first.',
     'Wybierz strzałkami. Naciskaj spację, gdy linia przecina turkus. V przed pierwszą blokadą zakłóca postać lub tworzy wabik. Sprawdź ryzyko.'],
@@ -195,8 +195,8 @@ export function fieldGuide(data,{save,menu,panel,$,canTour,explore}) {
       'Press Q near a robot. Choose it, then press Space when the pointer reaches each highlighted band. R leaves the borrowed body. Police pursue the body you control. A direct hit to your exposed core destroys it and costs you 20% of your Scrap.',
       'Naciśnij Q w pobliżu robota i wybierz go. Naciskaj spację, gdy wskaźnik znajdzie się na podświetlonym polu. R pozwala opuścić przejęte ciało. Policja ściga robota, którym sterujesz. Trafienie w odsłonięty rdzeń niszczy go i kosztuje cię 20% złomu.'],
     cash:[0,'Scrap-Net','Scrap-Net',
-      'P opens district quotes. Buy goods here, then travel before selling. Heat drives up Black Ice prices. You keep stored stock after a purge.',
-      'P wyświetla ceny w dzielnicy. Kupuj tutaj i sprzedawaj w innej dzielnicy. Pościg podnosi cenę Black Ice. Zapasy w skrytce są bezpieczne.'],
+      'Press P for district prices and maintenance bays. Select Locate bay to mark it on the map. At the bay, open Scrap-Net again to buy it, repair or store cargo.',
+      'Naciśnij P, aby sprawdzić ceny i punkty serwisowe. Wybierz Pokaż punkt na mapie, aby wyznaczyć trasę. Na miejscu ponownie otwórz Scrap-Net, aby kupić punkt, naprawić się lub schować towar.'],
     journal:[1,'Ghost-Drive','Ghost-Drive',
       'L tracks your next handoff. Review the auction, recovered parts and memory log. The gold marker points to the next body or location.',
       'L pokazuje kolejny cel, aukcję, zebrane części i zapis wspomnień. Złoty znacznik prowadzi do następnej powłoki lub miejsca.']
@@ -216,8 +216,8 @@ export function fieldGuide(data,{save,menu,panel,$,canTour,explore}) {
   function visitMenu(layout,name){
     if(index>=0)closeTour()
     if(layout==='talk')discover('people')
-    const id=name==='Field contracts'?'contracts':name==='Nightline  /  The block'?'block':layout
-    if(id==='block'||menus.has(id))discover(id)
+    const id=name==='Field contracts'?'contracts':layout
+    if(menus.has(id))discover(id)
   }
   function clear(){
     if(index>=0)for(const id of targets)$(id).removeAttribute?.('data-focus')

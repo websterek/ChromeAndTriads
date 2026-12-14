@@ -401,22 +401,6 @@ article small {
 body > canvas {
   cursor: crosshair;
 }
-#stops {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin: 3px 0 11px;
-}
-#stops button {
-  font: 700 11px var(--pixel-type);
-  background: #0a1a31;
-  padding: 7px;
-  letter-spacing: 0.4px;
-}
-#stops button:hover {
-  border-color: cyan;
-  background: #183858;
-}
 #city {
   margin-top: 8px;
   width: min(100%, 52vh);
@@ -1073,11 +1057,6 @@ body > canvas {
   padding: 7px 12px;
   margin-top: 0;
   margin-bottom: 6px;
-}
-#stops button:focus-visible {
-  outline: 2px solid white;
-  color: black;
-  background: var(--a);
 }
 @media (max-width: 760px) {
   #panel.atlas[open] {

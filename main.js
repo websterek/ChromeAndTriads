@@ -512,6 +512,7 @@ function startZeroDay(quick){
     route(){pin=null;data.trace=data.followLedger=data.surveyActive=false;save()},
     focus(){focus.set(hero.x,0,hero.z)},
     home:openStarterLoft, atHome:()=>inside===den,
+    canDrive:()=>!drivingRestriction(),
     wanted:()=>heat>0,heat(v){heat=v;if(v)disguised=false},rig:dockGetaway,
     hull:()=>shellHealth,energy:()=>energy,drain:amount=>{energy=Math.max(0,energy-amount);if(!energy)shellHealth=0},
     fighting:()=>time-attackTime<5||time-(lastHit?.at??-10)<5||heat>0,
@@ -1373,8 +1374,7 @@ function crewDeck(section='') {
       ]:[]),
       [counter()===den?'Garage':data.block.home?'Find apartment & garage':'Find garage',counter()===den?garage:()=>{pin=den},
         ['home',data.block.home?'Apartment upstairs from vehicle repairs':'Vehicle repairs and upgrades']],
-      ['Night bus',timetable,['car','Check arrivals and find stops']],
-      ['Skyrail',railGuide,['rail','Find a platform']],
+      ...transitOptions(),
     ],
     'Gear & upgrades':()=>[
       ['Inventory',inventory.open,['bolt',armory.ready()?'Gear reward ready':'Manage hands, backpack and locker','I']],
@@ -1417,6 +1417,7 @@ function crewDeck(section='') {
       ['Vehicles & travel',()=>crewDeck('Vehicles & travel'),['car','Map, transport and garage']],
       ['Gear & upgrades',()=>crewDeck('Gear & upgrades'),['skills','Inventory, skills and shops']],
       ['Games & races',()=>crewDeck('Games & races'),['flag','Races, fights and arcade games']],
+      ['The Block',()=>blockLife.open('',crewDeck),['home','Apartments, businesses and local services','F3']],
       ['Help & settings',()=>crewDeck('Help & settings'),['settings','Field guide, audio and display']],
     ],'crew')
 }
@@ -1692,10 +1693,41 @@ function recall(craft = talon) {
   tone(490)
   tip(pool.name(craft)+(craft===raceTaxi?' delivered • F to board, E for fares':craft.tool?' • F → G  '+craft.action:craft.canFly?' delivered • F to board, V to fly':' delivered • F to board'))
 }
+const pilotFrames = new Set(['Courier','Scout','Officer'])
+function drivingProfile(frame){
+  if(frame===hero&&jade?.exposed())return 'core'
+  if(frame.machine || frame.jade==='janitor' || Object.hasOwn(specs,frame.role))return 'device'
+  if(frame.jade==='brute'||frame.jade==='torq')return 'heavy'
+  if(frame===hero)return 'all'
+  if(frame.role==='Engineer')return 'work'
+  return pilotFrames.has(frame.role)?'pilot':'road'
+}
+function drivingRestriction(vehicle, flight=false){
+  const profile=drivingProfile(host)
+  if(profile==='core')return 'The Core has no driving controls • Link to a walking robot with Q'
+  if(profile==='device')return 'This robot cannot drive vehicles • Link to a walking robot with Q'
+  if(profile==='heavy'&&!vehicle?.tool)return 'This chassis is too large for the driver’s seat'
+  if(vehicle?.tool && !['all','work','heavy'].includes(profile))
+    return 'Work vehicles require an engineering chassis'
+  if((flight||vehicle?.canFly&&vehicle!==talon) && profile!=='all' && profile!=='pilot')
+    return 'Aircraft require a pilot chassis • Link to a Courier, Scout or Officer'
+  return ''
+}
+function drivingNote(frame){
+  switch(drivingProfile(frame)){
+    case 'device': return 'No vehicle controls'
+    case 'heavy': return 'Work vehicles only'
+    case 'work': return 'Street vehicles and work rigs'
+    case 'pilot': return 'Street vehicles and aircraft'
+    default: return 'Street vehicles'
+  }
+}
 function toggleFlight() {
   if (ride?.platform) return tip('Return to street level first')
   if (ride?.burning) return tip('Vehicle fire')
   if (!ride?.canFly) return tip('Y on foot • Buy an aircraft or find public parking')
+  const restricted=drivingRestriction(ride,true)
+  if(!ride.flying && restricted)return tip(restricted)
   if (boarding) return
   if (ride.deck !== undefined || job?.course) return tip('Flight unavailable on ramps or during races')
   if (ride.flying && !landingClear()) return tip('Land on an open stretch of dry ground')
@@ -2200,13 +2232,19 @@ function pinBusStop(near = origin()) {
   pin = nearest(busStops, near)
   tip('Night bus stop marked • ' + pin.site)
 }
-function timetable() {
-  menu('Mara  /  Night bus',
+function transitOptions(back = null) {
+  return [
+    ['Bus stops', () => timetable(back), ['car', 'Check arrivals and find stops']],
+    ['Metro & Skyrail stations', () => railGuide(back), ['rail', 'Find a platform']],
+  ]
+}
+function timetable(back = null) {
+  menu('Bus stops',
     'Walk to a stop and press E when the bus arrives. The map can mark a stop.' +
     '<br>' + (cupComplete(data) ? 'Midnight Cup pass • Free rides' : 'Outbound ₡65 • Return to Foundry Circle free'),
     busStops.map(stop => [
       stop.site, () => { pin = stop }, ['car', busStatus(stop), Math.round(dist(origin(),stop))+' m']
-    ]), 'transit')
+    ]), 'transit', null, back)
 }
 function busStopMenu(stop) {
   const departures = stop === centralStop ? busStops.slice(1) : [centralStop]
@@ -2359,7 +2397,7 @@ function outpost(stop) {
   )
 }
 let railTrip = null
-function railGuide() {
+function railGuide(back = null) {
   const here = origin()
   const options = [...platforms]
     .sort((a, b) => dist(here, a) - dist(here, b))
@@ -2372,10 +2410,10 @@ function railGuide() {
       ['rail', stop.line.name + ' • ' + Math.round(dist(stop, here)) + ' m'],
     ])
   menu(
-    'Skyrail',
+    'Metro & Skyrail stations',
     'Pin a station. E drives the train. V opens free passenger routes.',
     options,
-    'transit',
+    'transit', null, back,
   )
 }
 // Station consoles operate the scheduled train directly. Remote links via Q
@@ -2390,6 +2428,11 @@ function trainConsole() {
   return railLinks.find(link=>dist(link,host)<2.35)
 }
 function stationAction(link,run,passenger=false) {
+  const restricted=passenger?'':drivingRestriction()
+  if(restricted){
+    if(run)tip(restricted)
+    return 'Train controls require a compatible chassis'
+  }
   if (run) {
     if (passenger && inside) services()
     else if (job || heat || street.active() || fights.gang.length)
@@ -2552,7 +2595,7 @@ function services() {
   switch (o.name) {
     case 'Metro':
       desc = 'Board trains at the platform. Check the timetable for bus stops.'
-      opts.push(['Night bus timetable', timetable], ['Skyrail',railGuide], ['Metro Switch',games.metro])
+      opts.push(...transitOptions(services), ['Metro Switch',games.metro])
       break
     case 'Ramen':
     case 'Market':
@@ -3157,6 +3200,10 @@ function enterCup(event, trial) {
   const racer = event.airborne
     ? airService.fleet.find(c => c.type === event.vehicle)
     : event.vehicle === 'Taxi' ? raceTaxi : talon
+  if(!boot){
+    const restricted=drivingRestriction(racer,!!(event.airborne||event.air))
+    if(restricted)return menu(event.type,restricted,[['Play Mini Games',miniGames]],'race')
+  }
   if (search?.car === racer) return menu(event.type, 'FLAGGED', [['Play Mini Games', miniGames]])
   const grid = gridPoint(event)
   if (!grid)
@@ -3840,7 +3887,8 @@ function lineClear(o) {
       return false
   return true
 }
-const linkAllowed = bot => bot.network ? bot===factions.current()?.camera : jade&&bot.jade ? jade.allowed(bot) : jade?.allowed(bot) || bot===fieldJobs.current()?.bot || canLink(data,bot) || (surveying() && survey.loan(bot))
+const railDriverBlocked = bot => bot.rail && !!drivingRestriction()
+const linkAllowed = bot => railDriverBlocked(bot) ? false : bot.network ? bot===factions.current()?.camera : jade&&bot.jade ? jade.allowed(bot) : jade?.allowed(bot) || bot===fieldJobs.current()?.bot || canLink(data,bot) || (surveying() && survey.loan(bot))
 function hack() {
   if(host.carrying)return tip('R to return to Vale before transferring')
   if(host.rail)return tip('R to resume scheduled service')
@@ -3940,6 +3988,7 @@ function selectBot(i) {
       '</strong> • ' +
       (bot.network ? 'Loops the camera without moving your body' :
         (survey.medic(bot) && surveying() ? 'Find both survivors • G Revive' : (bot.spec?.hint ?? abilities[bot.role])+' • G '+(bot.spec?.skill ?? skills[bot.role]))) +
+      (!bot.rail&&!bot.network?'<br><small>'+drivingNote(bot)+'</small>':'')+
       (allowed
         ? '<h4>' +
           risk +
@@ -3947,9 +3996,9 @@ function selectBot(i) {
           scan.count +
           ' LOCKS</h4><div></div><small>← → SELECT　 SPACE LINK　 V ' + (bot.turret?'OVERLOAD':bot.machine || bot.cargo || bot.spec?'DECOY':'JAM') + ' 30ϟ　 ESC CANCEL</small>'
         : '<h4>LOCKED • ' +
-          (bot.jade?'Story firewall':requirement(data, targetLevel(bot))) +
+          (railDriverBlocked(bot)?'Train controls require a compatible chassis':bot.jade?'Story firewall':requirement(data, targetLevel(bot))) +
           '</h4><small>' +
-          (has('Fast reboot') ? 'Earn REP from jobs.' : 'Earn REP from jobs or learn Fast reboot.') +
+          (railDriverBlocked(bot) ? '' : has('Fast reboot') ? 'Earn REP from jobs.' : 'Earn REP from jobs or learn Fast reboot.') +
           '　← → SELECT　 ESC CANCEL</small>'),
   )
 }
@@ -4066,10 +4115,15 @@ function meetRook() {
 let switchUntil=0
 function transfer(bot) {
   if (!Number.isFinite(targetLevel(bot))) return tip('No controls • Hold U to tow cargo')
+  if (railDriverBlocked(bot)) return tip(drivingRestriction())
   if (!linkAllowed(bot)) return tip(requirement(data,targetLevel(bot)))
   takeControls(bot)
 }
 function takeControls(bot,consoleAccess=false) {
+  if(bot.rail){
+    const restricted=drivingRestriction()
+    if(restricted)return tip(restricted)
+  }
   slide=null
   shellHealth = 65
   warning.visible = warden.warning.visible = false
@@ -4164,7 +4218,6 @@ function boardFrame(dt) {
 }
 function drive() {
   if (host.upper && !host.upper.h && !host.upper.carrier) return tip('Return to street level first')
-  if (host.machine) return tip('Return with R or link to a walking shell before driving')
   if (boarding || job?.launch || derby?.launch) return
   if (job?.wire) return tip('Finish the relay on foot')
   if (inside || jump || host.fall) return
@@ -4209,6 +4262,8 @@ function drive() {
     ride = null
     return
   }
+  const profile=drivingProfile(host)
+  if(profile==='core'||profile==='device')return tip(drivingRestriction())
   if(host.upper?.carrier?.cargo)return tip('Space to jump off the load')
   let c = host.upper?.carrier || nearest(
     cars,
@@ -4216,6 +4271,8 @@ function drive() {
     (o) => Math.abs(level(o) - level(host)) < 1.6 && (host.upper || host.deck !== undefined || lineOpen(host, o, .1, !!o.boat)),
   )
   if (!c || dist(host, c) > 5) return tip('Move within 5 m of a vehicle')
+  const restricted=drivingRestriction(c)
+  if(restricted)return tip(restricted)
   if (c.jadeLocked) return tip('Hotwire this van with E')
   if (c.burning) return tip('Suppress fire')
   if (c.exploded && c.damage>=.9) return tip('Wrecked vehicle • Repair it before boarding')
@@ -8093,7 +8150,6 @@ function cityMap(local = false, section = '') {
   ])
   opts.push(['District routes',runs.directory,['map','Seven neighborhoods • Press E at each stop',runs.total()]])
   opts.push(['Outer reaches', frontierGuide, ['map', data.discovered.length + '/' + destinations.length + '   ◆ ' + data.geodes.length + '/3']])
-  opts.push(['Skyrail',railGuide,['rail','Pin a station for free local travel']])
   const witnessSite = nearest(villages, origin(), (o) => !data.visits.includes(villages.indexOf(o)))
   if (witnessSite)
     opts.push([
@@ -8131,9 +8187,9 @@ function cityMap(local = false, section = '') {
       ['City detail',()=>cityMap(true)]], 'utility'),['radio','Emergency dispatch',String(incidents.length)]])
   const view = opts[0], questsButton = opts[1], gridButton = opts[2], dispatchButton = opts.at(-1)
   const isContext=o=>o[0].startsWith('Nearby') || o[0]==='Clear pin'
-  const exploration=['District routes','Outer reaches','Skyrail','Shop directory']
+  const exploration=['District routes','Outer reaches','Shop directory']
   const mapGroups={
-    'Places & transit':opts.filter(o=>exploration.includes(o[0])),
+    'Places & transit':[...transitOptions(()=>cityMap(local,'Places & transit')), ...opts.filter(o=>exploration.includes(o[0]))],
     'Map missions': [questsButton,...opts.slice(3,-1).filter(o=>!exploration.includes(o[0])&&!isContext(o))],
     'City services':[gridButton,dispatchButton],
   }
@@ -8156,31 +8212,12 @@ function cityMap(local = false, section = '') {
       '</div>' +
       (local
         ? '<details class="map-details"><summary>Venue legend</summary>R Ramen · + Clinic · M Metro · C Circuit · P Precinct<br>A Arcade · K Karaoke · $ Market · W Armory · U Mechanic · T Clothing</details>'
-        : '<details class="map-details"><summary>Bus stops</summary><div id="stops"></div></details>'),
+        : ''),
     shown,
     'atlas',null,section?()=>cityMap(local):null,
   )
   const canvas = $('city')
   map(canvas, true, local)
-  if (!local)
-    for (const to of busStops) {
-      const button = document.createElement('button')
-      button.style.borderLeftColor = to.color || '#fff'
-      const info =
-        to.site +
-        ' • ' +
-        Math.round(dist(origin(), to)) +
-        ' m • ' +
-        (busStatus(to))
-      button.onfocus = button.onmouseenter = () => ($('map-hint').textContent = tr(info))
-      button.onblur = button.onmouseleave = () => ($('map-hint').textContent = tr(hint))
-      button.textContent = (data.signals.includes(to.name) ? '✓ ' : '') + to.name
-      button.onclick = () => {
-        panel.close()
-        destination(to)
-      }
-      $('stops').append(button)
-    }
   // The hover label and click target must agree, especially near overlapping markers.
   const markers = [
     ...incidents.map(o=>[o,incidentName(o),8]),
@@ -8548,7 +8585,7 @@ function hud(race) {
       : (host.role==='Roller'?'Lift Vale / tow <kbd>U</kbd><br>':'')+
         (host.wall ? 'Climb <kbd>W/S</kbd><br>Round corner <kbd>A/D</kbd><br>Kick off <kbd>Space</kbd><br>Release' : skills[host.role])+
         ' <kbd>G</kbd><br>Return <kbd>R</kbd>'
-      : (data.compact ? 'Map <kbd>M</kbd>' : hints) + '<br>Crew deck <kbd>Tab</kbd>'
+      : (data.compact ? 'Map <kbd>M</kbd>' : hints + '<br>The Block <kbd>F3</kbd>') + '<br>Crew deck <kbd>Tab</kbd>'
   if ($('actions').lastHints !== hintHTML) {
     $('actions').innerHTML = trHTML(hintHTML)
     $('actions').lastHints = hintHTML
@@ -8566,12 +8603,13 @@ function hud(race) {
       ? '<kbd>G</kbd> Revive'
     : host.carrying ? (host.air?'<kbd>R</kbd> Jump clear':'<kbd>Space</kbd> High jump　<kbd>R</kbd> Return to Vale')
     : harness.ready(host) ? '<kbd>U</kbd> Lift Vale'
-    : host.upper?.carrier?.type && !host.upper.carrier.cargo ? '<kbd>F</kbd> Board '+host.upper.carrier.type
+    : host.upper?.carrier?.type && !host.upper.carrier.cargo
+      ? drivingRestriction(host.upper.carrier) || '<kbd>F</kbd> Board '+host.upper.carrier.type
     : host.perch && !prompt ? '<kbd>G</kbd> Descend'
     : prompt
-    ? '<kbd>E</kbd>' + prompt + (consoleLink
+    ? (consoleLink && drivingRestriction() ? 'Train controls require a compatible chassis' : '<kbd>E</kbd>' + prompt) + (consoleLink
       ? '　<kbd>V</kbd>'+(inside?'Express travel':rideTo?'→ '+rideTo.name:'Ride as passenger') : '')
-    : nearCar ? '<kbd>F</kbd> Board ' + nearCar.type
+    : nearCar ? drivingRestriction(nearCar) || '<kbd>F</kbd> Board ' + nearCar.type
     : wallGuide || (tracing() && !ride && t?.machine && dist(p, t) < 12
       ? '<kbd>Q</kbd> Link to ' + t.role + ' • Select ◆'
       : inside

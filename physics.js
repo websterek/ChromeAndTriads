@@ -264,18 +264,23 @@ function control(car, gas, steering, brake, wet = 0) {
   const pace = Math.abs(speed)
   const spec = handling(car === driver ? car : null)
   const load = car.load ? .72 : car.joint ? .84 : 1
-  const lock = .61 * spec.lock * load / (1 + pace * .043 + (pace * .037) ** 2)
+  const flying = car.canFly && car.altitude > 0
+  const road = !flying && !car.boat
+  const playerCar = car === driver && road && !car.bike && !spec.tracks
+  let lock = .61 * spec.lock * load / (1 + pace * .043 + (pace * .037) ** 2)
+  // Full keyboard input should build into the turn, with more steering
+  // available for parking than for changing lanes at speed.
+  if (playerCar) lock *= .94 / (1 + pace * .018)
   if (car.pilotBoost) steering *= 1.14
   car.speed = speed
-  car.turn += (steering * lock - car.turn) * spec.response * (steering ? 1 : 1.45)
+  const response = spec.response * (steering ? playerCar ? .8 : 1 : 1.45)
+  car.turn += (steering * lock - car.turn) * response
   if (car.hop) {
     b.setAngularVelocity(b.getAngularVelocity() * .87 + steering * .13)
     // A small lateral jet corrects the arc without restoring tire grip.
     impulse(b, b.getWorldVector(Vec2(1, 0)), steering * m * step * 3, pos)
     return
   }
-  const flying = car.canFly && car.altitude > 0
-  const road = !flying && !car.boat
   const traction = road ? 1 - wet * .26 : 1
   const brakeForce = (road ? spec.brake ?? 15 : 14) * traction * (.65 + .35 * load)
   const drive = flying && car.thrust ? car.thrust : car.tuned ? 14 : spec.drive
