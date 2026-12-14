@@ -81,7 +81,7 @@ export function buildingView(scene) {
         originals.set(o, {source:src,copy:mat})
         o.material = mat
       })
-      for (const mat of b.materials.values()) if (!mat.isSpriteMaterial) mat.opacity = opacity
+      for (const [source, mat] of b.materials) mat.opacity = source.opacity * opacity
       const layer = fade ? foreground : scene
       if (b.g.parent !== layer) layer.add(b.g)
     }
@@ -116,7 +116,7 @@ export function buildingView(scene) {
   const dynamic = new WeakMap()
   const fading = new Set(), touched = new Set()
   const viewDirection = new T.Vector3(), right = new T.Vector3()
-  const samples = Array.from({length:4},()=>new T.Ray())
+  const samples = Array.from({length:6},()=>new T.Ray())
   const localRay = new T.Ray(), inverse = new T.Matrix4(), hit = new T.Vector3()
   function updateCover(camera, p, y, dt, groups) {
     touched.clear()
@@ -125,7 +125,8 @@ export function buildingView(scene) {
       right.setFromMatrixColumn(camera.matrixWorld, 0)
       const width=p.type?1:.32
       const sampleY=p.type?1.12:.9
-      const points=[[0,sampleY],[-width,sampleY*.66],[width,sampleY*.66],[0,sampleY*1.72]]
+      const points=[[0,sampleY],[-width,sampleY*.66],[width,sampleY*.66],[0,sampleY*1.72],
+        [-width-.65,sampleY],[width+.65,sampleY]]
       for(const [i,[side,height]] of points.entries()){
         samples[i].origin.set(p.x,y+height,p.z).addScaledVector(right,side)
         samples[i].direction.copy(viewDirection).negate()
@@ -134,31 +135,29 @@ export function buildingView(scene) {
         const g=o.g||o.mesh
         if(!g?.visible || g.parent!==scene || g===p.g || o===p.upper?.carrier ||
            g===p.upper?.chunk || g===p.upper?.block?.g || (o.chunk && o.route===p.deck))continue
-        // Reject distant objects before walking their render hierarchy. A
-        // higher hull or deck may cover the player from farther off-axis.
-        const radius=o.coverRadius ?? (o.lots ? 25 : 8)
-        const dx=g.position.x-p.x, dz=g.position.z-p.z
-        const reach=radius+Math.max(0,g.position.y-y)*1.5
-        if(Math.abs(dx*right.x+dz*right.z)>radius || dx*dx+dz*dz>reach*reach)continue
-        g.updateWorldMatrix(true,true)
-        let blocked=false
-        g.traverseVisible(mesh=>{
-          if(blocked || !mesh.isMesh || mesh.material?.transparent || Array.isArray(mesh.material))return
-          const geometry=mesh.geometry
-          if(!geometry.boundingBox)geometry.computeBoundingBox()
-          inverse.copy(mesh.matrixWorld).invert()
-          // Test each mesh in its own coordinate system so rotated trucks
-          // and poles do not fade just because they occupy a wide world AABB.
-          for(const ray of samples){
-            localRay.copy(ray).applyMatrix4(inverse)
-            if(localRay.intersectBox(geometry.boundingBox,hit) &&
-               hit.applyMatrix4(mesh.matrixWorld).distanceToSquared(ray.origin)>.025){
-              blocked=true
-              break
+        let weight=o.coverWeight?.(p,y,viewDirection) ?? 0
+        if(!o.coverWeight){
+          // Reject distant objects before walking their render hierarchy.
+          const radius=o.coverRadius ?? (o.lots ? 25 : 8)
+          const dx=g.position.x-p.x, dz=g.position.z-p.z
+          const reach=radius+Math.max(0,g.position.y-y)*1.5
+          if(Math.abs(dx*right.x+dz*right.z)>radius || dx*dx+dz*dz>reach*reach)continue
+          g.updateWorldMatrix(true,true)
+          g.traverseVisible(mesh=>{
+            if(weight===1 || !mesh.isMesh || mesh.material?.transparent || Array.isArray(mesh.material))return
+            const geometry=mesh.geometry
+            if(!geometry.boundingBox)geometry.computeBoundingBox()
+            inverse.copy(mesh.matrixWorld).invert()
+            for(const [i,ray] of samples.entries()){
+              localRay.copy(ray).applyMatrix4(inverse)
+              if(!localRay.intersectBox(geometry.boundingBox,hit) ||
+                 hit.applyMatrix4(mesh.matrixWorld).distanceToSquared(ray.origin)<=.025)continue
+              weight=Math.max(weight,i===0?1:i<4?.72:.25)
+              if(weight===1)break
             }
-          }
-        })
-        if(!blocked)continue
+          })
+        }
+        if(weight<=0)continue
         let entry=dynamic.get(g)
         if(!entry){
           entry={g,opacity:1,materials:new Map()}
@@ -166,7 +165,7 @@ export function buildingView(scene) {
         }
         touched.add(entry)
         fading.add(entry)
-        entry.opacity=nextOpacity(entry,.22,dt)
+        entry.opacity=nextOpacity(entry,T.MathUtils.lerp(1,.22,weight),dt)
       }
     }
     for(const entry of fading){

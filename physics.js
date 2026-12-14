@@ -255,7 +255,7 @@ function tire(body, z, angle, grip) {
   let slip = Vec2.dot(velocity, right)
   impulse(body, right, -clamp(slip * 0.31, step * grip) * body.getMass(), wheel)
 }
-function control(car, gas, steering, brake, wet = 0) {
+function control(car, gas, steering, brake, slip = 0) {
   const b = car.rigid
   const m = b.getMass()
   const pos = b.getPosition()
@@ -281,7 +281,7 @@ function control(car, gas, steering, brake, wet = 0) {
     impulse(b, b.getWorldVector(Vec2(1, 0)), steering * m * step * 3, pos)
     return
   }
-  const traction = road ? 1 - wet * .26 : 1
+  const traction = road ? 1 - clamp(slip,1.8) * .26 : 1
   const brakeForce = (road ? spec.brake ?? 15 : 14) * traction * (.65 + .35 * load)
   const drive = flying && car.thrust ? car.thrust : car.tuned ? 14 : spec.drive
   let thrust = gas * (car.pilotBoost ? 1.2 : 1) * drive * load * (1 - car.damage * 0.4)
@@ -460,8 +460,8 @@ function congestion(p) {
   for (let i = 1; i <= 38; i++) {
     const q = ahead(p, i)
     if (!q?.open) break
-    if (q.occupied === cycle) load += q.queued ? 4 : 1
-    if (q.blockedUntil > clock) load += 12
+    if (q.occupied === cycle) load += q.queued === cycle ? 4 : 1
+    if (q.blockedUntil > clock) load += i < 13 ? 16 : 6
   }
   return load
 }
@@ -497,7 +497,7 @@ function escapeTurn(car, people, merging = false) {
         const distance = dist(q, car)
         if (q.deck !== car.deck || distance > 3 || !q.open || !usable(q)) continue
         const dot = q.dx * car.fx + q.dz * car.fz
-        if ((!merging && dot > 0.94) || dot < -0.45) continue
+        if ((!merging && dot > 0.94 && q.lane===car.road) || dot < -0.45) continue
         const cost = distance + congestion(q) - dot
         if (cost >= score) continue
         const end = ahead(q, 4)
@@ -560,7 +560,7 @@ function planStreet(o) {
   if (!o.pass && path.length && !(o.reviewAt > clock)) {
     const jam = path.findIndex((q, i) => i > 2 && q.blockedUntil > clock)
     if (jam > 0) {
-      const fork = path.findIndex((q, i) => i < jam && q.exits.length)
+      const fork = path.findIndex((q, i) => i >= 2 && i < jam && q.exits.length)
       if (fork >= 0) {
         path.length = fork + 1
         o.straight = 14
@@ -571,7 +571,8 @@ function planStreet(o) {
   while (path.length < 22) {
     const p = path.at(-1)
     let next = ahead(p, 1)
-    if (p.exits.length && (!next?.open || o.straight >= 14)) {
+    const queuedAhead=p.exits.length && [3,6,9,12].some(i=>ahead(p,i)?.blockedUntil>clock)
+    if (p.exits.length && (!next?.open || o.straight >= 14 || queuedAhead)) {
       const turn = (o.routeSeed + p.i + (o.turns || 0)) % 9 === 0
       let best = next?.open ? congestion(p) + (turn ? 1 : -1) : Infinity
       let exit
@@ -596,11 +597,11 @@ function planStreet(o) {
   o.fz = (to.z - o.z) / d
   o.limit = outageAt(o) ? 3 : o.step
   // Leave crossing lanes open when the queue ahead has no room for another car.
-  for (let i = 4; i <= 9 && !(o.wait > 2); i++) {
+  for (let i = 4; i <= 10; i++) {
     if (!path[i].exits.length) continue
-    for (let j = i + 1; j <= i + 8; j++) {
-      if (path[j].occupied === cycle && path[j].queued) {
-        o.limit = Math.min(o.limit, Math.max(0, (i - 5) * 1.5))
+    for (let j = i + 2; j <= i + 10; j++) {
+      if (path[j].queued === cycle) {
+        o.limit = Math.min(o.limit, Math.max(0, (i - 4.5) * 1.35))
         break
       }
     }
@@ -647,7 +648,7 @@ function planHighway(o) {
   o.fz = (to.z - o.z) / d
   o.limit = clear(to.x, to.z, 1.4) ? o.step : 3
 }
-function planTraffic(host) {
+function planTraffic(host, roadSlip) {
   cycle++
   // Pedestrians already crossing have priority. Those on the sidewalk
   // check approaching traffic in life.walk before stepping into a lane.
@@ -667,7 +668,10 @@ function planTraffic(host) {
   for (const c of cars)
     if (c.step && c.node && !c.visit?.bay) {
       c.node.occupied = cycle
-      c.node.queued = c.wait > 0.5
+      if(c.wait>.65)for(let i=-2;i<=2;i++){
+        const q=ahead(c.node,i)
+        if(q?.open && dist(c,q)<3.6)q.queued=cycle
+      }
       if (c.wait > 1.4 && !c.pass) markBlockage(c, 2.8)
     }
   for (const o of cars) {
@@ -692,6 +696,7 @@ function planTraffic(host) {
       planStreet(o)
       if (o.turnSlowUntil > clock) o.limit = Math.min(2.5, o.limit)
     }
+    if(roadSlip)o.limit*=1-roadSlip(o)*.14
     if (o.pass) followPass(o)
   }
   for (const o of cars) {
@@ -718,7 +723,7 @@ function planTraffic(host) {
         const safe = Math.max(0, (forward - length) * 1.55)
         if (safe <= o.limit) {
           o.limit = safe < 0.08 ? 0 : safe
-          if (safe < 0.55 || (person.cargo && forward < 9)) blocker = person
+          if (safe < .55 || ((person.cargo || person===observer) && forward < 8)) blocker = person
         }
       }
       for (const person of crossing) yieldTo(person, 1.8, 4)
@@ -729,8 +734,8 @@ function planTraffic(host) {
     for (const c of cars) {
       if (
         c === o ||
-        Math.abs(c.x - o.x) > (c === driver ? 35 : 19) ||
-        Math.abs(c.z - o.z) > (c === driver ? 35 : 19) ||
+        Math.abs(c.x - o.x) > (c === driver || c.priority ? 35 : 19) ||
+        Math.abs(c.z - o.z) > (c === driver || c.priority ? 35 : 19) ||
         Math.abs(level(o) - level(c)) > 1.3
       )
         continue
@@ -739,9 +744,9 @@ function planTraffic(host) {
       const f = x * o.fx + z * o.fz,
         l = x * o.fz - z * o.fx
       const v = c.rigid.getLinearVelocity()
-      // The player has no committed lane path. Predict where they will
-      // cross ours and let them through before entering the intersection.
-      if (c === driver && o.path && !o.visit && v.lengthSquared() > 9) {
+      // The player and emergency units can cross outside the lane graph.
+      // Yield before the intersection, including to a unit in the opposite lane.
+      if ((c.priority || (c === driver && !o.visit)) && o.path && v.lengthSquared() > 9) {
         const lateralSpeed = v.x * o.fz - v.y * o.fx
         const eta = -l / lateralSpeed
         const junction = f + eta * (v.x * o.fx + v.y * o.fz)
@@ -749,9 +754,9 @@ function planTraffic(host) {
         if (
           Math.abs(lateralSpeed) > 3 &&
           eta > 0 &&
-          eta < 2.2 &&
+          eta < (c.priority ? 3 : 2.2) &&
           junction > 4 &&
-          junction < 19 &&
+          junction < (c.priority ? 25 : 19) &&
           junction - 5 < (eta + 0.55) * Math.max(3, o.rigid.getLinearVelocity().length())
         ) {
           o.limit = Math.min(o.limit, Math.max(0, (junction - 6) * 1.5))
@@ -774,7 +779,7 @@ function planTraffic(host) {
         dist(c, observer) < 12 &&
         dist(c, observer) < dist(o, observer)
       if (f > 0 && Math.abs(l) < (merging ? 5 : width)) {
-        if (!same && !merging && !o.visit && c.wait > 0.6 && roomToAdvance(o, c)) {
+        if (!same && !c.priority && c.wait > 0.6 && roomToAdvance(o, c)) {
           o.limit = Math.min(o.limit, 3)
           continue
         }
@@ -792,7 +797,7 @@ function planTraffic(host) {
         o.limit = Math.min(o.limit, Math.max(0, gap * 1.35 + Math.max(0, along) * 0.72))
         continue
       }
-      if (o.visit || c.visit || !o.path || !c.step || !c.path || same || c.wait > 0.8) continue
+      if (o.visit || c.visit || !o.path || !c.step || !c.path || same) continue
       // Locate the actual merge or crossing on the committed routes.
       // Score both paths symmetrically so only one driver yields.
       let first = Infinity,
@@ -816,9 +821,15 @@ function planTraffic(host) {
         }
       }
       if (own === undefined) continue
+      // Drivers already crossing clear the box before either approach goes.
+      // A stopped car waiting farther back must not reserve the junction.
+      if (own <= 4 || (other > 7 && c.wait > 1.2)) continue
       if (own < 10 && other < 12) o.limit = Math.min(o.limit, dot < -0.4 ? 3.7 : 5.5)
-      if (own < other || (own === other && o.axis < c.axis)) continue
-      if (own / o.step - other / c.step < 2.1)
+      const arrival = own/o.step-Math.min(.85,o.wait*.14)
+      const crossArrival = other/c.step-Math.min(.85,c.wait*.14)
+      const yields = other <= 4 || arrival > crossArrival+.18 ||
+        (Math.abs(arrival-crossArrival)<=.18 && o.axis>c.axis)
+      if (yields && crossArrival < arrival+1.6)
         o.limit = Math.min(o.limit, Math.max(0, (own - (dot < -0.45 ? 8 : 6)) * 1.5))
     }
     if (!local || !blocker || o.visit) {
@@ -856,7 +867,7 @@ function planTraffic(host) {
       // A walker already in the lane can clear it before the driver tries a pass.
       blocker.yieldCar = o
     }
-    const stationary = blocker.cargo || blocker.type
+    const stationary = blocker.cargo || blocker.type || blocker===observer
     if (
       (o.wait > 0.6 || (stationary && o.rigid.getLinearVelocity().lengthSquared() < 12)) &&
       clock >= o.hold.retry
@@ -893,8 +904,9 @@ function traffic(o) {
   const x = o.fx * o.limit,
     z = o.fz * o.limit
   const a = (o.pass ? Math.atan2(o.pass.dx, -o.pass.dz) : Math.atan2(o.fx, -o.fz)) - b.getAngle()
-  b.setAngularVelocity(clamp(Math.atan2(Math.sin(a), Math.cos(a)) * 6, 2.4))
-  const accel = v.x * x + v.y * z < v.lengthSquared() ? 0.34 : 0.105
+  b.setAngularVelocity(clamp(Math.atan2(Math.sin(a), Math.cos(a)) * 6, o.priority ? 3 : 2.4))
+  const braking = v.x * x + v.y * z < v.lengthSquared()
+  const accel = braking ? (o.priority ? .43 : .34) : (o.priority ? .18 : .105)
   b.setLinearVelocity(Vec2(v.x + clamp(x - v.x, accel), v.y + clamp(z - v.y, accel)))
   o.wait = v.lengthSquared() < 0.35 ? (o.wait || 0) + step : 0
   if (o.responding || o.axis === 'loop') return
@@ -966,13 +978,13 @@ function liftWithClearance(car, dt) {
   }
 }
 
-export function simulate(dt, ride, person, gas, turn, brake, closedCourse = false, wet = 0) {
+export function simulate(dt, ride, person, gas, turn, brake, closedCourse = false, slip = 0, roadSlip) {
   observer = ride || person
   driver = ride
   backlog += dt
   while (backlog >= step) {
     clock += step
-    if (!closedCourse && tick++ % 5 === 0) planTraffic(person)
+    if (!closedCourse && tick++ % 5 === 0) planTraffic(person,roadSlip)
     backlog -= step
     for (let c of cars) {
       if (closedCourse && c !== ride) continue
@@ -1005,7 +1017,7 @@ export function simulate(dt, ride, person, gas, turn, brake, closedCourse = fals
           }
         }
         if (c.canFly) liftWithClearance(c, step)
-        control(c, gas, turn, brake, wet)
+        control(c, gas, turn, brake, slip)
       } else if(c.derbyTarget){
         const target=c.derbyTarget
         const at=c.rigid.getPosition()

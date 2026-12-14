@@ -25,7 +25,7 @@
     <div id="league" hidden>
       <b id="score"></b><span id="league-help">FIRST TO 3　 /　 WASD MOVE　 SPACE DASH　 ESC LEAVE</span>
     </div>
-    <div id="photo-help" hidden>WASD Pan　 Wheel Zoom　 F Filter　 Q/E Light　 P Pose　 Enter PNG　 Esc Close</div>
+    <div id="photo-help" hidden>WASD Pan　 +/− Zoom　 F Filter　 Q/E Light　 P Pose　 Enter PNG　 Esc Close</div>
     <div id="hud" hidden>
       <div id="altitude-cues" aria-hidden="true"></div>
       <div id="optic" hidden>
@@ -54,6 +54,7 @@
       </section>
       <aside id="balance-panel">
         <div id="clock"></div>
+        <div id="weather-status"></div>
         <div class="balance"><span id="money"></span><span id="payout" hidden></span></div>
         <div id="progress"></div>
         <div id="loadout"></div>
@@ -61,7 +62,7 @@
         <div id="inbox"></div>
       </aside>
       <div id="radar">
-        <canvas width="400" height="400" id="mini"></canvas>
+        <canvas width="90" height="90" id="mini" aria-label="Minimap"></canvas>
         <div id="race-strip" hidden>
           <div><strong id="race-rank"></strong><span id="race-time"></span></div>
           <div id="race-gate"></div>
@@ -155,6 +156,7 @@
       <div id="coach-sign"></div>
       <div id="coach-talk"><strong>MARA　 /　 KAIRO 09</strong><p id="coach-line"></p><small id="coach-help"></small></div>
     </div>
+    <div id="game-transition" aria-hidden="true"></div>
     <dialog id="panel" aria-labelledby="menu-title"></dialog>
     <script type="module" src="/main.js"></script>
   </body>

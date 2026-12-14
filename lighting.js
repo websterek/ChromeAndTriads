@@ -81,7 +81,7 @@ export function cityLighting({ blocks, fixtures, lights: signs, cars, bots, mark
       const dx = Math.sin(c.angle),
         dz = Math.cos(c.angle)
       emit(c.x - 2.9 * dx, y + 1.1, c.z - 2.9 * dz, 5, cyan, 1.3)
-      if (c.type === 'Patrol') emit(c.x, y + 2.55, c.z, 8, Math.sin(time * 8) > 0 ? blue : red, 2.8)
+      if (c.priority && !c.taken) emit(c.x, y + 2.55, c.z, 8, Math.sin(time * 12) > 0 ? red : blue, 2.8)
       else emit(c.x + 2.6 * dx, y + 0.8, c.z + 2.6 * dz, 3.8, red, 0.95)
     }
     for (const o of props) {

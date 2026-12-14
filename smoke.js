@@ -8,7 +8,8 @@ assert(Number.isInteger(nightSeed) && nightSeed>0 && nightSeed<2147483647)
 Math.random = () => (nightSeed = nightSeed * 16807 % 2147483647) / 2147483647
 const noop = () => {}
 const context = new Proxy(
-  { createLinearGradient: () => ({ addColorStop: noop }), createRadialGradient: () => ({ addColorStop: noop }) },
+  { createLinearGradient: () => ({ addColorStop: noop }), createRadialGradient: () => ({ addColorStop: noop }),
+    getTransform: () => ({a:1,b:0,c:0,d:1,e:0,f:0}) },
   { get: (obj, key) => obj[key] ?? noop },
 )
 const elements = {}
@@ -370,7 +371,26 @@ assert.equal(reloads,2)
 assert.equal(saveSlots.activeKey(),storage)
 assert.equal(loadProgress().cash,4170)
 assert.equal(campaignSaves('chrome-triads-zero-day-1',localStorage).activeKey(),'chrome-triads-zero-day-1')
-console.log('New Game cancellation, fresh slot, previous progress, resume and campaign isolation OK')
+assert(saveSlots.consumeLaunch())
+crewDeck()
+panel.actions.at(-2).onclick()
+assert(panel.innerHTML.includes('Return to Main Menu'))
+panel.actions.at(-1).onclick()
+assert.equal(reloads,2,'Back leaves the current session open')
+panel.actions.at(-2).onclick()
+const setItem=localStorage.setItem
+localStorage.setItem=()=>{throw Error('Storage unavailable')}
+panel.actions[0].onclick()
+assert.equal(reloads,2,'failed save keeps the game open')
+assert(panel.innerHTML.includes('Could not save your game'))
+localStorage.setItem=setItem
+data.cash+=90
+panel.actions[0].onclick()
+assert.equal(reloads,3)
+assert.equal(saveSlots.activeKey(),storage)
+assert(!saveSlots.consumeLaunch(),'returning loads the title without auto-resuming')
+assert.equal(loadProgress().cash,4260)
+console.log('Main Menu save and cancellation, retry, new slots, resume and campaign isolation OK')
 ` : process.argv.includes('--ownership') ? `
 begin(true)
 const key=code=>window.handlers.keydown({code,preventDefault(){}})
@@ -609,6 +629,18 @@ process.argv.includes('--zero-day') ? `
  use();check(20)
  assert.equal(loadProgress().jade.step,20)
  assert(!JSON.parse(localStorage.getItem('neon-syndicate-1')).jade)
+ assert(host===hero && !jade.exposed(),'Vex has his original chassis')
+ place(hero,van.x+1.9,van.z)
+ drive()
+ assert(!ride && !boarding && $('message').textContent.includes('Vex needs a compatible host'))
+ for(const craft of [personalBike,personalSkiff,airService.fleet[0],yard.fleet[0]])
+   assert(drivingRestriction(craft).includes('Press Q to link'))
+ takeControls(railLinks[0],true)
+ assert.equal(host,hero,'rebuilt Vex cannot drive a train in his own chassis')
+ heat=0
+ enterCup(airCourse)
+ assert(panel.innerHTML.includes('Vex needs a compatible host') && !ride && !cupSession)
+ panel.close()
  journal();assert(panel.open && panel.className==='jade-journal')
  panel.actions[4].onclick()
  assert(data.jade.ghost)
@@ -1353,6 +1385,11 @@ process.argv.includes('--field') ? `
   exit()
   renderer.domElement={style:{}}
   startPhoto()
+  const photoZoom=photo.cam.zoom
+  photoKey('Equal')
+  assert(photo.cam.zoom>photoZoom)
+  photoKey('NumpadSubtract')
+  assert(Math.abs(photo.cam.zoom-photoZoom)<.001)
   const frozen=time
   photoKey('KeyF')
   photoKey('KeyP')
@@ -1721,19 +1758,27 @@ ride.speed=0
 advanceCamera()
 assert.equal(yaw,baseYaw)
 const parkedHeight=halfHeight
+assert.equal(parkedHeight,streetHalfHeight)
+assert.equal(window.handlers.wheel,undefined,'the mouse wheel does not control camera zoom')
+keys.add('KeyZ')
+advanceCamera()
+assert(halfHeight>streetHalfHeight+25,'holding Z opens the wide view')
+keys.delete('KeyZ')
+for(let i=0;i<240;i++)follow(1/60,ride)
+assert(Math.abs(halfHeight-parkedHeight)<.001,'releasing Z restores the fixed view')
 ride.speed=20
 ride.rigid.setLinearVelocity({x:0,y:20})
 follow(1/60,ride)
 assert.equal(yaw,baseYaw)
 advanceCamera()
-assert(yaw===baseYaw && focus.z>ride.z+6 && halfHeight>parkedHeight+4)
+assert(yaw===baseYaw && focus.z>ride.z+4 && Math.abs(halfHeight-parkedHeight)<.001)
 ride.angle=-Math.PI+.05
 advanceCamera()
 assert.equal(yaw,baseYaw)
 ride.angle=-Math.PI/2
 ride.rigid.setLinearVelocity({x:20,y:0})
 advanceCamera()
-assert(yaw===baseYaw && focus.x>ride.x+6)
+assert(yaw===baseYaw && focus.x>ride.x+4)
 ride.speed=-8
 ride.rigid.setLinearVelocity({x:0,y:-8})
 advanceCamera()
@@ -1746,6 +1791,20 @@ ride=null
 const walkingYaw=yaw
 for(let i=0;i<60;i++){host.g.rotation.y=i/10;follow(1/60,host)}
 assert(Math.abs(walkingYaw-yaw)<.001)
+const shifted={x:hero.x+6,z:hero.z}
+function followAtRate(fps){
+  snapFocus(hero.x,0,hero.z)
+  follow(1/fps,shifted)
+  assert(focus.x>hero.x && focus.x<shifted.x,'short camera moves ease in')
+  for(let i=1;i<fps/2;i++)follow(1/fps,shifted)
+  return focus.x
+}
+assert(Math.abs(followAtRate(30)-followAtRate(120))<.001,'camera smoothing is frame-rate independent')
+assert(focus.x<shifted.x && shifted.x-focus.x<.2,'camera settles without overshooting')
+const arrival={x:hero.x+80,z:hero.z,altitude:4}
+follow(1/60,arrival)
+assert.equal(focus.x,arrival.x,'long relocations snap to the destination')
+assert.equal(focus.y,arrival.altitude)
 data.steady=true
 ride=talon
 advanceCamera()
@@ -1781,7 +1840,7 @@ const fixture=fixtures.find(o=>dist(o,hero)>65)
 watch(fixture.x,fixture.g.position.y,fixture.z)
 localProps(hero,time,outageAt)
 assert(fixture.g.visible,'visible distant street fixtures are drawn')
-console.log('Orthographic inserts, fixed driving heading, reverse, speed framing and steady mode and camera-edge streaming OK')
+console.log('Orthographic inserts, fixed driving heading, reverse, locked zoom, steady mode and camera-edge streaming OK')
 `
   : process.argv.includes('--payroll')
   ? `
@@ -2208,8 +2267,17 @@ console.log('Blind Spots • loan, interrupted sweep, three wall scans, lock fai
   : process.argv.includes('--ui')
   ? `
 import { inCanal } from './layout.js'
+import { signTexture } from './signPaint.js'
 {
   const { unit, shellUnit, pixelGrid } = globalThis.gridTest
+  const streetSign=signTexture('KAIRO HEIGHTS',5,'#cfffff','#101b26')
+  const towerSign=signTexture('電脳街',.27,'#cfffff','#101b26')
+  assert(streetSign.image.width>=60 && streetSign.image.height===12)
+  assert(towerSign.image.width===20 && towerSign.image.height>=53)
+  for(const sign of [streetSign,towerSign]){
+    assert.equal(sign.minFilter,T.NearestMipmapNearestFilter)
+    assert.equal(sign.magFilter,T.NearestFilter)
+  }
   for (const [w,h] of [[1280,720],[1365,767],[1920,1080],[2560,1440],[3840,2160]]) {
     const fine = pixelGrid(w,h,true)
     const classic = pixelGrid(w,h,false)
@@ -2357,7 +2425,7 @@ panel.children[0].onclick()
 assert(!panel.open && !inside && data.cell)
 place(hero,witness.x-1,witness.z)
 draw()
-const oldZoom = zoom, oldTime = time, oldView = camera.projectionMatrix.clone()
+const oldTime = time, oldView = camera.projectionMatrix.clone()
 action(true)
 assert.equal(panel.className,'talk')
 assert.equal(closeUp.actor,witness.g)
@@ -2367,7 +2435,6 @@ for (const [w,h] of [[1280,800],[390,844]]) {
   frame(previous+40)
   assert(takeShot(witness.g,true,0)>takeShot(witness.g,true,1))
   assert.equal(time,oldTime)
-  assert.equal(zoom,oldZoom)
   assert(camera.projectionMatrix.equals(oldView))
 }
 innerWidth=1280;innerHeight=800
@@ -2396,7 +2463,7 @@ for (const [open,layout] of [[crewDeck,'crew'],[quests,'board'],[journal,'journa
   panel.close()
 }
 crewDeck()
-assert.equal(panel.actions.length,8)
+assert.equal(panel.actions.length,9)
 panel.actions[5].onclick()
 assert(panel.innerHTML.includes('The Block') && panel.menuParent)
 panel.actions[1].onclick()
@@ -2420,6 +2487,40 @@ assert(panel.open && panel.className==='settings' && !panel.menuParent)
 panel.close()
 cityMap()
 assert(panel.actions.length<=7)
+assert(panel.innerHTML.includes('width="216" height="216"'))
+assert(!$('map-player-pulse').hidden && $('map-player-pulse').style.left.endsWith('%'))
+const mapCanvas=$('city')
+mapCanvas.clientWidth=mapCanvas.clientHeight=432
+const stop=fieldStops[0]
+mapCanvas.onmousemove({offsetX:(stop.x/mapSpan+.5)*432,offsetY:(stop.z/mapSpan+.5)*432})
+assert($('map-hint').textContent.includes(stop.name),'regional tooltips use the displayed canvas size')
+const regionalBus=busStops[1]
+const busPointer=(stop,local)=>{
+  const marker=busMapPoint(stop,local), scope=local?490:mapSpan
+  return {offsetX:(marker.x/scope+.5)*432,offsetY:(marker.z/scope+.5)*432}
+}
+mapCanvas.onmousemove(busPointer(regionalBus,false))
+assert($('map-hint').textContent.includes('Night bus • '+regionalBus.site+' • '+busStatus(regionalBus)))
+mapCanvas.onclick(busPointer(regionalBus,false))
+assert.equal(pin,regionalBus,'the regional bus marker tracks the boarding point rather than the outpost')
+cityMap(true)
+assert(panel.innerHTML.includes('map-bus-icon') && panel.innerHTML.includes('Rail stations'))
+mapCanvas.onmousemove(busPointer(centralStop,true))
+assert($('map-hint').textContent.includes('Night bus • '+centralStop.site+' • '+busStatus(centralStop)))
+mapCanvas.onclick(busPointer(centralStop,true))
+assert.equal(pin,centralStop)
+cityMap(true)
+$('map-bus-stops').onclick()
+assert(panel.innerHTML.includes('Bus stops') && panel.menuParent)
+panel.actions.at(-1).onclick()
+assert(panel.innerHTML.includes('City map'))
+cityMap(true)
+const station=platforms[0]
+const stationPointer={offsetX:(station.x/490+.5)*432,offsetY:(station.z/490+.5)*432}
+mapCanvas.onmousemove(stationPointer)
+assert($('map-hint').textContent.includes(station.name),'the city marker still matches its tooltip')
+mapCanvas.onclick(stationPointer)
+assert.equal(pin.name,station.line.name+' • '+station.name)
 panel.close()
 for(const local of [false,true]){
   cityMap(local,'Places & transit')
@@ -2436,11 +2537,42 @@ for(const local of [false,true]){
   assert(platforms.includes(pin) && !railTrip,'choosing a station only sets a waypoint')
 }
 pin=null
+const waypoint={x:12,z:-174,name:'Route test'}
+pin=waypoint
+routeTarget=waypoint
+routeDriver=hero
+routeCursor=0
+nextRoute=time+2
+directions=[{x:0,z:-180},{x:0,z:-174},{x:6,z:-174},waypoint]
+const cachedRoute=directions
+place(hero,0,-177)
+navigate(hero,waypoint)
+assert.equal(routeCursor,1)
+assert(guidance.count>0)
+const arrow=new T.Matrix4()
+guidance.getMatrixAt(0,arrow)
+assert(arrow.elements[14]>hero.z,'street arrows should lead forward before the next search')
+place(hero,3,-174)
+map($('mini'))
+assert.equal(routeCursor,2,'minimap advances past a passed turn without waiting for a refresh')
+assert.equal(directions,cachedRoute,'movement along the route reuses the current search')
+pin=null
 place(hero,0,10)
 draw()
 const local=bots.find(o=>o.role==='Resident' && o.g && !o.fall)
 place(local,hero.x+.1,hero.z)
 assert.equal(action(),'Talk to Resident')
+local.disposition='rude'
+action(true)
+assert(!panel.open && refusals.rude.includes(local.lastLine) && !(local.talk>time))
+local.disposition='busy'
+action(true)
+assert(!panel.open && refusals.busy.includes(local.lastLine))
+local.disposition='chatty'
+action(true)
+assert(panel.open && panel.actions.length===1 && smallTalk.includes(local.lastLine))
+panel.close()
+local.disposition='helpful'
 action(true)
 assert.equal(closeUp.actor,local.g)
 assert(panel.innerHTML.includes(speakerPortrait('Resident',local.g.userData.outfit)))
@@ -2455,6 +2587,7 @@ assert.equal(pin.name,'Hidden crew funds')
 assert.equal(energy,75)
 setLanguage('pl')
 assert(smallTalk.every(line=>tr(line)!==line))
+assert(Object.values(refusals).flat().every(line=>tr(line)!==line))
 assert.equal(tr('RESIDENT'),'MIESZKANIEC')
 assert.equal(tr('Map ŚMap'), 'Mapa ŚMap')
 refreshLanguage()
@@ -2465,7 +2598,7 @@ assert.equal(tr('G  /  Dump bucket'), 'G  /  Opróżnij łyżkę')
 settings('Display')
 assert(panel.innerHTML.includes('Ustawienia'))
 assert(tr('Camera motion / Full').startsWith('Ruch kamery'))
-assert(tr('Camera shake and speed zoom').startsWith('Drgania kamery'))
+assert(tr('Camera shake and driving look-ahead').startsWith('Drgania kamery'))
 panel.close()
 switchLanguage()
 assert.equal(document.documentElement.lang,'en')
@@ -2773,8 +2906,12 @@ console.log('Ten elevators, rooftop jumps, saved rewards, footbridge and four tw
 {
 begin(true)
 let visited=0, hatches=0
+const wipes=[]
+$('game-transition').animate=(frames,options)=>wipes.push({frames,options})
+data.steady=false
 for(const site of [...Array.from({length:8},(_,id)=>places.find(o=>o.id===id&&!roofs.some(r=>r.block===o.block))),den,...places.filter(o=>roofs.some(r=>r.block===o.block))]){
   enter(site)
+  assert.equal(wipes.at(-1).frames[1].clipPath,'inset(0 100% 0 0)')
   const {side,depth,height,elevator,roof}=room.userData.plan
   const x=()=>side*(host.x-room.position.x)
   const walk=(u,z)=>{
@@ -2852,9 +2989,15 @@ for(const site of [...Array.from({length:8},(_,id)=>places.find(o=>o.id===id&&!r
   walk(0,5.25)
   action(true)
   assert(!inside && !host.altitude && !room.visible && !host.upper)
+  assert.equal(wipes.at(-1).frames[1].clipPath,'inset(0 0 0 100%)')
   visited++
 }
 assert.equal(hatches,12)
+data.steady=true
+const beforeReducedMotion=wipes.length
+enter(den)
+exit()
+assert.equal(wipes.length,beforeReducedMotion)
 console.log(visited,'venue routes, service stations, stairs, lifts, balcony scans and',hatches,'two-way roof connections OK')
 }
 `
@@ -2964,9 +3107,11 @@ function brakeSample(turn, wet=0, gas=0){
 }
 const straight=brakeSample(0)
 const rainStop=brakeSample(0,1)
+const snowStop=brakeSample(0,1.8)
 const drift=brakeSample(1)
 assert(straight.speed<11 && straight.side<.05)
 assert(rainStop.speed>straight.speed+1,'rain increases stopping distance')
+assert(snowStop.speed>rainStop.speed+1,'blizzard traction lengthens braking further')
 assert(drift.angle>.15 && drift.side>straight.side+.5,'braking into a turn lets the rear slide')
 assert(brakeSample(0,0,-1).speed<11,'reverse input slows forward motion before engaging reverse')
 
@@ -3029,6 +3174,7 @@ const tick=(stars,seconds)=>{
 }
 tick(1,3)
 assert(!response.active.length&&!warden.g.visible&&!patrols.some(c=>c.active))
+assert(!response.onSignal.length && cars.filter(c=>c.type==='Patrol').every(c=>c.emergencyLights.every(light=>!light.visible)))
 assert(policeStatus().includes('pending'))
 tick(0,.05)
 tick(2,3.95)
@@ -3036,6 +3182,10 @@ assert(!response.active.length,'cancelled incident cannot skip dispatch')
 tick(2,.05)
 assert.equal(response.active.length,1)
 const first=response.active[0],distance=dist(hero,first)
+assert(response.onSignal.includes(first))
+first.g.visible=true
+cityMotion(time,hero)
+assert.equal(first.emergencyLights.filter(light=>light.visible).length,1)
 assert(!patrols.some(c=>c.active))
 tick(2,3)
 console.log('First interceptor',distance,dist(hero,first))
@@ -3044,6 +3194,7 @@ for(let i=0;i<400 && !patrols[0].active;i++)tick(2,.05)
 console.log('Officer disembarking',Math.round(time*10)/10,'s',Math.round(dist(first,hero)),'m')
 assert(patrols[0].motion?.leaving && dist(patrols[0],first)<2.5)
 assert(first.rigid.getLinearVelocity().length()<1.5)
+assert(!first.priority,'the signal stops when the officer gets out')
 tick(2,1.1)
 assert(!patrols[0].inDoor && patrols[0].active)
 const last={x:patrols[0].x,z:patrols[0].z}
@@ -3211,7 +3362,7 @@ lastImpact=-2
 driverImpact(talon,500,false)
 const nose={x:talon.x+1,z:talon.z-2}
 driverImpact(talon,19000,false,nose)
-assert(impactZoom>0&&health<100&&!shutdown)
+assert(health<100&&!shutdown)
 assert(fx.clouds.some(c=>c.visible&&dist(c.position,nose)<.01))
 damageHull(100,'Vehicle collision')
 showShutdown()
@@ -3467,7 +3618,7 @@ for(let n=0;n<100;n++)combat(.02)
 assert(!jump && !bufferedJump)
 const view=cameraResponse(),cam=new T.OrthographicCamera()
 view.kick(1)
-assert(view.tick(.02,false,true)>1)
+view.tick(.02,false,true)
 view.apply(cam,15)
 assert(cam.position.length()>0 && cam.position.length()<.3)
 cam.position.set(0,0,0)
@@ -3475,7 +3626,7 @@ view.tick(.25,false,false)
 view.apply(cam,15)
 assert(!cam.position.length())
 view.kick(1)
-assert.equal(view.tick(.01,true,true),1)
+view.tick(.01,true,true)
 view.apply(cam,15)
 assert(!cam.position.length())
 view.kick(.48,-1,0)
@@ -3506,7 +3657,20 @@ console.log('Jump buffering at 30/60/120 Hz, expiry, camera decay, steady mode, 
 // With time frozen, driving and turning should reveal new particles while
 // every particle in the shared part of both views keeps its world position.
 ride=talon
-rainfall=.3
+const forecast=cityWeather(()=>0)
+assert(forecast.read(0).slip>forecast.read(4).slip)
+forecast.tick(25,4,false)
+assert(forecast.read(4).name.startsWith('Rain'))
+forecast.tick(29,4,false)
+assert(forecast.read(4).thunder && forecast.read(0).name.startsWith('Blizzard'))
+assert(!forecast.tick(4,4,true))
+assert(forecast.tick(3,4,true),'an exposed district can get a scheduled strike')
+assert(!forecast.tick(1,4,true),'lightning cannot strike again immediately')
+const grid=life.sites.find(o=>!life.faults.has(o) && o.cool<=time)
+const wanted=heat
+assert(strikeGrid({x:grid.x+10,z:grid.z}))
+assert(life.faults.has(grid) && grid.source==='storm' && heat===wanted,'lightning uses the local outage system without blaming the player')
+for(let i=0;i<240&&weather.read(4).rain<.26;i++)weather.tick(.5,4,false)
 function weatherSample(effect){
   draw(.5)
   assert(effect.visible)
@@ -3659,6 +3823,24 @@ import { topple, shatter } from './destruction.js'
  attack(false)
  for(let i=0;i<20;i++)combat(.025)
  assert(bystander.burning,'Flarecaster starts a vehicle fire on contact')
+ const call=[...emergencies.fires].find(c=>c.target===bystander)
+ const patrol=response.fleet.find(o=>!o.taken&&!o.responding)
+ parkAt(patrol,0,-220)
+ const dispatch=()=>response.tick(.05,time,0,hero,hero,0,[call])
+ dispatch()
+ assert(!response.incidentUnit,'a newly reported accident still has a dispatch delay')
+ call.age=call.delay+.05
+ dispatch()
+ assert.equal(response.incidentUnit,patrol)
+ assert(response.onSignal.includes(patrol) && !response.active.length)
+ assert.equal(patrol.z,-220,'dispatch retasks a physical vehicle')
+ parkAt(patrol,0,-209)
+ dispatch()
+ assert.equal(response.incidentUnit,patrol)
+ assert(!patrol.priority && patrol.limit===0,'the unit switches off its signal on arrival')
+ emergencies.extinguish(bystander)
+ dispatch()
+ assert(!response.incidentUnit&&!patrol.responding)
  const kiosk=destructibles.sites.find(o=>!o.tank && o.stage==='standing')
  const tank=destructibles.sites[destructibles.sites.indexOf(kiosk)+1]
  assert(kiosk && tank?.tank && !clear(kiosk.x,kiosk.z,.1))
@@ -3815,12 +3997,28 @@ import { topple, shatter } from './destruction.js'
   assert(platforms.includes(pin))
   const before=data.cash
   pin=null
+  const railView=new T.OrthographicCamera(-12,12,10,-10,.1,100)
   for(const line of railLines){
-    const under={x:line.stops[0].x,z:line.z-line.height*.42}
+    const under={x:service(line,time).x,z:line.z}
+    railView.position.set(under.x,35,under.z+.01)
+    railView.lookAt(under.x,0,under.z)
+    railView.updateMatrixWorld()
     cityMotion(time,under)
-    assert(line.track.material.opacity<.25 && line.body.material.transparent)
-    cityMotion(time,hero)
-    assert(!line.track.material.transparent)
+    const originalBody=line.body.material
+    fadeCover(under,0,1,railView)
+    renderCover(()=>{
+      assert.equal(line.train.parent,foreground)
+      assert(line.body.material.opacity<.25)
+      assert(foreground.children.some(mesh=>{
+        if(!mesh.isMesh || mesh.material.opacity>=.5)return false
+        mesh.geometry.computeBoundingBox()
+        const {max,min}=mesh.geometry.boundingBox
+        return max.x-min.x<=8.01 && min.z<line.z && max.z>line.z && Math.abs(max.y-line.height)<.5
+      }), 'the track overhead fades in the same pass')
+    })
+    assert.equal(line.body.material,originalBody)
+    fadeCover({...under,z:under.z-35},0,1,railView)
+    renderCover(()=>assert.equal(line.train.parent,scene))
     for(const stop of line.stops){
       assert(clear(stop.x,stop.z,.6) && pathTo(hero,stop).length,stop.name)
       for(const to of line.stops){
@@ -4648,6 +4846,32 @@ fadeCover(subject,0,1,view)
 renderCover(()=>assert.equal(talon.g.parent,foreground,'an elevated vehicle can block the player'))
 fadeCover(subject,10,1,view)
 renderCover(()=>assert.equal(talon.g.parent,scene,'objects below an elevated player stay solid'))
+const deckZ=60, deckY=deckHeight(deckZ), deckMiddle=deckX(0,deckZ)
+const deck=scene.children.find(o=>o.isGroup && o.position.x===deckMiddle && o.position.y===deckY && o.position.z===deckZ)
+assert(deck,'test has a real elevated road segment')
+const deckSurface=deck.children.find(o=>o.isMesh)
+const deckMaterial=deckSurface.material
+function deckOpacity(x,z,dt,support){
+  const p={x,z,deck:support}
+  view.position.set(x,35,z+.01)
+  view.lookAt(x,0,z)
+  view.updateMatrixWorld()
+  showDeck(p,60)
+  fadeCover(p,0,dt,view)
+  let opacity
+  renderCover(()=>{opacity=deckSurface.material.opacity})
+  assert.equal(deckSurface.material,deckMaterial)
+  return opacity
+}
+assert.equal(deckOpacity(deckMiddle,deckZ+17,1),1)
+const feather=deckOpacity(deckMiddle,deckZ+9,1)
+assert(feather>.45 && feather<.9,'the bridge has a spatial fade at both ends of the reveal')
+const entry=deckOpacity(deckMiddle,deckZ,1/60)
+const beneath=deckOpacity(deckMiddle,deckZ,1)
+assert(entry<feather && entry>beneath && beneath<.25,'cover eases in across frames')
+const leaving=deckOpacity(deckMiddle,deckZ+17,1/60)
+assert(leaving>beneath && leaving<1,'cover eases out across frames')
+assert.equal(deckOpacity(deckMiddle,deckZ,1,0),1,'the road supporting the player stays solid')
 console.log('Moving vehicle and cargo cover, height, supports and render-only restoration OK')
 console.log('Gradual fade, restoration, isolated materials, depth compositing, vehicles and '+towers.length+' rotated wall approaches OK')
 `
@@ -5641,6 +5865,8 @@ console.log('Eight vehicle records, airborne gates, replay toggle, timeout and c
   ? `
 // Quick-play regression runs use a completed discovery shelf.
 for(const id of new Set(Object.values(unlocks)))guide.discover(id,false)
+const gameWipes=[]
+$('game-transition').animate=(frames,options)=>gameWipes.push({frames,options})
 const choose=i=>{assert(panel.open);panel.children[i].onclick()}
 const key=code=>window.handlers.keydown({code,preventDefault(){}})
 const launch=i=>{
@@ -5653,9 +5879,11 @@ launch(0);key('Escape')
 assert.equal(panel.className,'minigames')
 launch(4);choose(2);choose(0)
 assert(match && !boot)
+assert.equal(gameWipes.at(-1).frames[1].clipPath,'inset(100% 0 0)')
 frame(previous+16)
 key('Escape')
 assert(boot && !match && panel.className==='minigames')
+assert.equal(gameWipes.at(-1).frames[1].clipPath,'inset(0 0 100%)')
 launch(4);choose(0);choose(1)
 matchFrame(.01)
 assert(hockey.label().includes('2v2'))

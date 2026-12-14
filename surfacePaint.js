@@ -24,26 +24,27 @@ float patina(vec4 face){
   vec3 n=abs(cross(dx,dy));
   vec2 p=n.y>max(n.x,n.z)?face.xz:(n.x>n.z?face.zy:face.xy);
   float fine=1.-smoothstep(.055,.175,footprint);
+  float pattern=1.-smoothstep(.19,.42,footprint);
   vec2 pixel=floor(p/.08);
   p=(pixel+.5)*.08;
   float grain=(fleck(pixel)-.5)*.13*fine;
   if(face.w>6.5){
     float stripe=mod(pixel.x-pixel.y,19.);
-    return 1.+fine*(stripe<2.?.22:stripe==4.?.1:-.035);
+    return 1.+pattern*(stripe<3.?.22:stripe==4.?.1*fine:-.035);
   }
   if(face.w>5.5){
     vec2 k=mod(pixel,6.);
     float rib=step(abs(k.x+k.y-3.),.5)+step(abs(k.x+k.y-9.),.5);
-    return 1.+fine*(rib*.42-.075)+grain;
+    return 1.+pattern*(rib*.42-.075)+grain;
   }
   if(face.w>3.5 && face.w<4.5){
     float plank=floor(pixel.y/4.);
     float streak=fleck(vec2(floor(pixel.x/5.),pixel.y));
-    return 1.+fine*(mod(pixel.y,4.)==0.?-.32:.07)+(streak-.5)*.26*fine+(fleck(vec2(plank,2.))-.5)*.18;
+    return 1.+pattern*(mod(pixel.y,4.)==0.?-.32:.07)+(streak-.5)*.26*fine+(fleck(vec2(plank,2.))-.5)*.18*pattern;
   }
   if(face.w>2.5 && face.w<3.5){
     float ridge=mod(pixel.x,5.);
-    return 1.+fine*(ridge==0.?-.32:ridge==1.?.2:.0)+grain;
+    return 1.+pattern*(ridge==0.?-.32:ridge==1.?.2:.0)+grain;
   }
   bool brick=face.w>1.5 && face.w<2.5;
   vec2 size=brick?vec2(12.,5.):face.w>4.5?vec2(16.,12.):vec2(30.,22.);
@@ -51,9 +52,9 @@ float patina(vec4 face){
   vec2 tile=floor(pixel/size);
   vec2 edge=mod(pixel,size);
   float shade=(fleck(tile)-.5)*(brick?.31:.18);
-  float seam=min(edge.x,edge.y)==0.?-.35:min(size.x-edge.x,size.y-edge.y)==1.?.12:0.;
-  if(face.w>4.5 && all(equal(min(edge,size-edge),vec2(2.))))seam=.55;
-  return 1.+grain+shade*(1.-smoothstep(.15,.52,footprint))+seam*fine;
+  float seam=min(edge.x,edge.y)<2.?-.35:min(size.x-edge.x,size.y-edge.y)==1.?.12:0.;
+  if(face.w>4.5 && all(equal(min(edge,size-edge),vec2(2.))))seam=.55*fine;
+  return 1.+grain+shade*(1.-smoothstep(.15,.52,footprint))+seam*pattern;
 }
 `
 

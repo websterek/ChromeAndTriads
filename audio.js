@@ -59,12 +59,18 @@ export function soundtrack(settings) {
         }
         break
       }
-      case 'siren':
+      case 'siren': {
+        const voices=[]
         for(const harmonic of [1,2.01]){
           const gain=(harmonic===1?.085:.021)*p
-          note(480*harmonic,1.12,gain,'sine',t,856*harmonic,side,.31)
-          note(856*harmonic,1.18,gain,'sine',t+.68,480*harmonic,side,.25)
+          voices.push(note(480*harmonic,1.12,gain,'sine',t,856*harmonic,side,.31))
+          voices.push(note(856*harmonic,1.18,gain,'sine',t+.68,480*harmonic,side,.25))
         }
+        return ()=>voices.forEach(voice=>voice.stop())
+      }
+      case 'thunder':
+        thud(54,.29,.88)
+        burst(235,1.15,.42*p,75,.12,side,.55,.09)
         break
       case 'jump':
       case 'air':

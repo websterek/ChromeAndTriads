@@ -1,4 +1,4 @@
-import { canvasPixelFont } from './pixelType.js'
+import { signTexture } from './signPaint.js'
 import { gameplayView } from './viewBounds.js'
 import {surfaceMesh} from './layout.js'
 import { StreetPaint, finishType as surface, paintSurface } from './surfacePaint.js'
@@ -148,40 +148,13 @@ function shade(g, w, h) {
   return m
 }
 const textures = new Map()
-const signFont = canvasPixelFont(128)
-const signFontReady = Promise.resolve().then(()=>document.fonts?.load(signFont)).catch(()=>[])
 function panel(g, x, y, z, w, h, color, label, r = 0, type = 'sign') {
-  let key = color + label + type
+  const aspect = Math.round(w / h * 100) / 100
+  const key = JSON.stringify([color,label,type,aspect])
   if (!textures.has(key)) {
-    let vert = h > w
-    const drawSign = (c, W, H) => {
-      c.fillStyle = ink
-      c.fillRect(0, 0, W, H)
-      c.strokeStyle = color
-      c.lineWidth = 7
-      c.strokeRect(5, 5, W - 10, H - 10)
-      c.shadowColor = color
-      c.shadowOffsetY = 4
-      c.fillStyle = color
-      c.textAlign = 'center'
-      c.textBaseline = 'middle'
-      c.font = signFont
-      if (vert) [...label].forEach((l, i) => c.fillText(l, W / 2, ((i + 0.5) * H) / label.length, 155))
-      else c.fillText(label, W / 2, H * 0.54, W * 0.92)
-      c.shadowOffsetY = 0
-      c.fillStyle = '#ffffff99'
-      if (!vert) c.fillText(label, W / 2, H * 0.54, W * 0.92)
-    }
-    const tex = texture(vert ? 192 : 768, vert ? 768 : 192, drawSign)
-    // Static sign textures are painted during startup, before the CSS font
-    // request completes. Refresh them once the offline face is available.
-    signFontReady.then(fonts=>{
-      if(!fonts?.length)return
-      const {width,height}=tex.image
-      drawSign(tex.image.getContext('2d'),width,height)
-      tex.needsUpdate=true
-    })
-    textures.set(key, new T.MeshBasicMaterial({ map: tex, polygonOffset:true, polygonOffsetUnits:-2 }))
+    const background = type === 'paint' ? '#101b26' : ink
+    const map = signTexture(label,aspect,color,background)
+    textures.set(key, new T.MeshBasicMaterial({ map, polygonOffset:true, polygonOffsetUnits:-2 }))
   }
   let m = new T.Mesh(new T.PlaneGeometry(w, h), textures.get(key))
   m.rotation.y = r
@@ -482,6 +455,8 @@ const road = new T.ShaderMaterial({
     shorelineMap: { value: waterMask },
     paths: { value: paths },
     clock: { value: 0 },
+    weatherHaze: { value: 0 },
+    snowCover: { value: 0 },
     wake: { value: Array.from({ length: bargeCount }, () => new T.Vector4(0, 0, 0, 0)) },
     viewRay: { value: new T.Vector3() },
     bazaar: { value: new T.Vector4() },
@@ -494,7 +469,7 @@ const road = new T.ShaderMaterial({
  void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
   fragmentShader: `varying vec3 p;
  uniform sampler2D paths,shorelineMap,streetMap;
- uniform float clock;
+ uniform float clock,weatherHaze,snowCover;
  uniform vec4 bazaar;
  uniform vec3 viewRay;
  uniform vec4 lamps[16],beams[12];
@@ -577,7 +552,10 @@ const road = new T.ShaderMaterial({
    return;
  }
  vec2 paint=(texture2D(paths,uv/${limit*2}.+.5).rg*255.-128.)/64.;
- float feather=clamp(.45*footprint,.012,.12);
+ float feather=clamp(.2*footprint,.012,.085);
+ // Keep thin paint readable on the logical pixel grid at street level.
+ // Cap widening so the overview still preserves gaps between markings.
+ float paintWidth=clamp(footprint*.42,.12,.27);
  float feeder=-paint.x-.5;
  float cityPaint=smoothstep(0.,1.45,feeder);
  float shoulder=max(0.,1.-abs(feeder-edge)/1.5);
@@ -586,7 +564,7 @@ const road = new T.ShaderMaterial({
  float wet=(noise(uv*.62)+noise(uv*.25))*.5;
  vec3 asphalt=vec3(.009,.015,.022);
  vec3 col=asphalt;
- float clearLane=smoothstep(.15,2.1,junction);
+ float clearLane=smoothstep(.55,1.15,junction);
  float curbDetail=smoothstep(.15,1.8,junction-edge);
  if(edge>0.){
  col=vec3(.044,.064,.076)*(.7+.4*hash(floor(uv)));
@@ -603,12 +581,12 @@ const road = new T.ShaderMaterial({
    vec2 brick=paving/vec2(.64,.32);
    brick.x+=.5*mod(floor(brick.y),2.);
    vec3 clay=vec3(.125,.051,.056)*(.75+.4*hash(floor(brick)));
-   if(fract(brick.x)<.065||fract(brick.y)<.13)clay*=.47;
+ if(fract(brick.x)<.125||fract(brick.y)<.25)clay*=mix(.48,1.,smoothstep(.15,.55,footprint));
    surface=mix(asphalt,clay,blend);
  }else if(r<3.5){
    vec2 slab=paving/1.6;
    vec3 tile=vec3(.047,.054,.084)*(.74+.44*hash(floor(slab)));
-   if(min(fract(slab.x),fract(slab.y))<.026)tile*=.44;
+   if(min(fract(slab.x),fract(slab.y))<.075)tile*=.48;
    surface=mix(asphalt,tile,blend);
  }else if(r<=4.){
    surface=mix(asphalt,vec3(.026,.034,.054),blend);
@@ -618,14 +596,14 @@ const road = new T.ShaderMaterial({
  }
  vec3 lines=surface;
  if(r<3.5){
- if(abs(edge+.48)<.15&&b<1.)lines=vec3(.92,.26,.12);
+ if(abs(edge+.48)<max(.15,paintWidth)&&b<1.)lines=vec3(.92,.26,.12);
  }else{
  if(r>=6.&&a<.62)lines=abs(a-.4)<.14?vec3(.96,.41,.035):vec3(.036,.024,.044);
- if(r<6.&&a<.15&&b<2.)lines=vec3(.69,.58,.34);
- if(r>=6.&&abs(a-r*.54)<.13&&b<2.)lines=vec3(.34,.46,.54);
- if(abs(edge+.52)<.12)lines=vec3(.24,.33,.41);
- if(r<=4. && edge> -1.2 && abs(b-2.)<.08)lines=vec3(.26,.39,.45);
- if(r>=7.99 && abs(edge+1.55)<.1)lines=vec3(.95,.55,.09);
+ if(r<6.&&a<max(.15,paintWidth)&&b<2.)lines=vec3(.69,.58,.34);
+ if(r>=6.&&abs(a-r*.54)<paintWidth&&b<2.)lines=vec3(.34,.46,.54);
+ if(abs(edge+.52)<paintWidth)lines=vec3(.24,.33,.41);
+ if(r<=4. && edge> -1.2 && abs(b-2.)<paintWidth)lines=vec3(.26,.39,.45);
+ if(r>=7.99 && abs(edge+1.55)<paintWidth)lines=vec3(.95,.55,.09);
  if(r>=7.99 && edge> -1.44 && edge<-.36 && mod(b+edge,2.)<.22)lines=vec3(.12,.37,.36);
  }
  if(abs(edge+.92)<.21&&b<1.)lines=mod(b,.32)<.17?vec3(.002,.003,.008):vec3(.09,.1,.14);
@@ -639,8 +617,8 @@ const road = new T.ShaderMaterial({
  float radius=length(uv);
  if(radius<13.){
  col=mix(vec3(.016,.022,.042),col,smoothstep(11.,13.,radius));
- if(abs(radius-9.)<.08&&sin(atan(uv.x,uv.y)*21.)>.0)col=vec3(.6,.64,.76);
- if(abs(radius-5.35)<.14||abs(radius-5.75)<.07)col=vec3(.83,.41,.026);
+ if(abs(radius-9.)<paintWidth&&sin(atan(uv.x,uv.y)*21.)>.0)col=vec3(.6,.64,.76);
+ if(abs(radius-5.35)<min(.17,paintWidth)||abs(radius-5.75)<min(.12,paintWidth))col=vec3(.83,.41,.026);
  if(radius<5.)col=vec3(.031,.046,.09);
  }
  if(river<10.&&river>9.5&&!bridge)col=vec3(.024,.68,.82);
@@ -760,7 +738,10 @@ const road = new T.ShaderMaterial({
  col+=tint*(1.-smoothstep(.02,.09,lines))*step(.15,fract(atan(v.y-4.7,v.x)*6.))*bazaar.w;
  }
  }
+ float snow=snowCover*smoothstep(227.,265.,-p.z)*smoothstep(0.,38.,-p.z-abs(p.x));
+ col=mix(col,vec3(.44,.55,.62),snow*(.18+.28*noise(floor(uv*1.7))));
  col=mix(col,vec3(.026,.051,.07),smoothstep(53.,98.,length(eye))*.45);
+ col=mix(col,vec3(.16,.23,.27),weatherHaze*smoothstep(39.,92.,length(eye))*.68);
  gl_FragColor=vec4(col,1.);
  #include <colorspace_fragment>
  }`,
@@ -768,10 +749,13 @@ const road = new T.ShaderMaterial({
 const floor = new T.Mesh(new T.PlaneGeometry(2*limit+180, 2*limit+180), road)
 floor.rotation.x = -Math.PI / 2
 scene.add(floor)
-export function cull(p, vista = 0, dt = 0, y = p.altitude || 0, view = camera, subject=p) {
+export function cull(p, vista = 0, dt = 0, y = p.altitude || 0, view = camera, subject=p, haze=0, snow=0) {
   floor.visible = !room.visible
-  scene.fog.near = skylinePadding + 51 + 22 * vista
-  scene.fog.far = skylinePadding + 98 + 52 * vista
+  const density=room.visible?0:haze
+  scene.fog.near = skylinePadding + 51 + 22 * vista - density * 28
+  scene.fog.far = skylinePadding + 98 + 52 * vista - density * 31
+  road.uniforms.weatherHaze.value=density
+  road.uniforms.snowCover.value=snow
   view.getWorldDirection(road.uniforms.viewRay.value)
   let closest = 38
   const pool = road.uniforms.bazaar.value
@@ -927,7 +911,7 @@ export function openRetail(avoid,fixture) {
       fixture(x+dx*10.16*sx+dz*u*sz,z+dz*10.16*sx-dx*u*sz,.22*sz,.22*sx,yaw,2.95)
     }
     finish(side)
-    const mat = panel(scene, store.x, 0.09, store.z, 3.1, 1.28, color, brand.kind.toUpperCase())
+    const mat = panel(scene, store.x, 0.09, store.z, 3.1, 1.28, color, brand.kind.toUpperCase(), 0, 'paint')
     mat.rotation.set(-Math.PI / 2, Math.atan2(dx, dz), 0, 'YXZ')
   }
   return stores
@@ -1450,9 +1434,13 @@ export function vehicle(x, z, type, angle = 0) {
       finish(g)
     }
   }
-  const tailLights = []
+  const tailLights = [], emergencyLights=[]
   for (let s of bike ? [0] : [-1, 1]) {
-    if (police) glow(g, s * 0.52, 2.37, 0.21, 3.7, 3, s === 1 ? '#008aff' : '#ff0033', 0.95)
+    if (police) {
+      const light=glow(g,s*.52,2.37,.21,3.7,3,s===1?'#008aff':'#ff0033',.95)
+      light.visible=false
+      emergencyLights.push(light)
+    }
     tailLights.push(glow(g, s * 0.7, 1, bike ? 1.75 : 2.45, 2, 1.35, '#ff003c'))
     glow(g, s * 0.73, 1, bike ? -1.55 : -2.45, 3, 2, cyan)
     if (police) panel(g, s * 1.17, 0.87, 0, 1.64, 0.42, '#ffffff', 'POLICE', (s * Math.PI) / 2)
@@ -1470,7 +1458,7 @@ export function vehicle(x, z, type, angle = 0) {
   finish(sensor)
   sensor.position.set(0, 2.2, 0.92)
   sensor.visible=police
-  let o = { x, z, g, type, angle, speed: 0, sensor, tailLights, footprint, civilian:!!civilian }
+  let o = { x, z, g, type, angle, speed: 0, sensor, tailLights, emergencyLights, footprint, civilian:!!civilian }
   if (bike) {
     o.bike = true
     sensor.visible = false
@@ -1649,6 +1637,19 @@ streetCargo(11.5, 12.5, 'Bloom cart', -Math.PI / 2)
 streetCargo(9.6, 16, 'Solar tree', 0)
 const train = new T.Group()
 scene.add(train)
+const railCover=[]
+function overheadCover(x,z,height,width,depth,featherX,featherZ){
+  return (p,y,ray)=>{
+    const rise=height-y
+    if(rise<=.35 || ray.y>=-.01)return 0
+    const sight=Math.max(0,rise-.9)/ray.y
+    const edgeX=Math.abs(p.x+ray.x*sight-x)-width
+    const edgeZ=Math.abs(p.z+ray.z*sight-z)-depth
+    return T.MathUtils.smoothstep(rise,.35,1.45) *
+      (1-T.MathUtils.smoothstep(edgeX,0,featherX)) *
+      (1-T.MathUtils.smoothstep(edgeZ,0,featherZ))
+  }
+}
 for (const line of lines) {
   const z = line.z+3.5
   const rise=line.height-7
@@ -1657,11 +1658,13 @@ for (const line of lines) {
     box(x, 3.1-rise/2, z - 7.7, 0.65, 6.2+rise, 0.65, steel)
     box(x, 5.8, z - 5, 1.2, 0.65, 6.1, dark)
   }
-  const center=(line.start+line.end)/2, length=line.end-line.start
-  box(center, 6.5, line.z, length, .66, 3.3, ink)
-  box(center, 6.56, line.z+1.67, length, .13, .08, line.color)
-  line.track=finish()
-  line.track.position.y=rise
+  finish()
+  for(let x=line.start;x<line.end;x+=8){
+    const length=Math.min(8,line.end-x), center=x+length/2
+    box(center,6.5+rise,line.z,length,.66,3.3,ink)
+    box(center,6.56+rise,line.z+1.67,length,.13,.08,line.color)
+    railCover.push({g:finish(),coverWeight:overheadCover(center,line.z,line.height-.5,3,1.65,7,2.4)})
+  }
 }
 for (let i = 0; i < 4; i++) {
   const x = i * 10
@@ -1703,7 +1706,6 @@ export function buildRail() {
     line.train = i ? train.clone() : train
     trainCover.push({g:line.train,coverRadius:44})
     line.body = line.train.children.find((o) => o.isMesh)
-    line.fade = glassDeck.clone()
     if (i) scene.add(line.train)
     const y = line.height
     for (const stop of line.stops) {
@@ -1721,6 +1723,7 @@ export function buildRail() {
       box(x, y + 2.8, z + side * 1.32, 12, 0.24, 1.48, ink)
       box(x, y + 2.96, z + side * 1.32, 12, 0.08, 0.2, color)
       stop.platform = finish()
+      railCover.push({g:stop.platform,coverWeight:overheadCover(x,z,y,8.5,2.4,3.5,3.5)})
       panel(scene, x, y + 2.28, z + side * 1.3, 5.6, 0.96, color, name.toUpperCase())
       // The beacon sits at the pavement entrance, under the lift.
       box(x, 0.04, z, 2.6, 0.08, 2.6, ink)
@@ -1767,8 +1770,9 @@ export function cityMotion(t, p, reach=0) {
     if (c.g.visible) {
       if (c.type === 'Patrol') {
         c.sensor.rotation.y = 1.6 * Math.sin(t * 2 + c.x * 0.09)
-        c.g.children[1].visible = Math.sin(t * 12) > -0.25
-        c.g.children[5].visible = Math.sin(t * 12) < 0.25
+        const redPhase=Math.sin(t*12)>0
+        c.emergencyLights[0].visible=!!(c.priority && !c.taken && redPhase)
+        c.emergencyLights[1].visible=!!(c.priority && !c.taken && !redPhase)
       }
     }
   animateFreight(t,p)
@@ -1800,22 +1804,13 @@ export function cityMotion(t, p, reach=0) {
     }
     if(line.aisle)line.aisle.visible=!!line.aboard
     line.body.visible=!line.aboard
-    const behind = Math.abs(p.z - line.z + (line.height - level(p)) * 0.42)
-    const below = behind < 5 && level(p) < line.height - 1
-    line.fade.opacity = 0.16 + 0.84 * T.MathUtils.smoothstep(behind, 1.8, 5)
-    line.track.material = line.body.material = below ? line.fade : mat
     if(line.panels || (stopped && Math.abs(p.x-x)<28 && Math.abs(p.z-line.z)<24)) {
       const remaining=line.driver?doors:(leg.depart-(t+line.offset)%line.period)
-      const open=stopped && !below ? Math.min(remaining,(line.driver?2.5:3)-remaining) : 0
+      const open=stopped ? Math.min(remaining,(line.driver?2.5:3)-remaining) : 0
       trainDoors(line,leg.from.side,T.MathUtils.smoothstep(open,0,.48))
     }
-    for (const light of line.train.children) if (light.isSprite) light.visible = !below
     for (const stop of line.stops) {
       stop.signal.visible = stopped && leg.from === stop
-      stop.platform.material =
-        Math.abs(p.x - stop.x) < 12 && Math.abs(p.z - stop.z) < 6 && level(p) < line.height - 0.4
-          ? glassDeck
-          : mat
     }
   }
 }
@@ -2077,7 +2072,7 @@ for (const [i, { x, z, kind }] of squares.entries()) {
     box(0, 1.72, 1.68, 3.9, 0.2, 1.06, ink)
     for (const s of [-1, 1]) box(s * 0.88, 1.85, 1.8, 0.34, 0.2, 0.34, trim)
     panel(g, 0, 0.98, 1.72, 3.54, 0.99, trim, 'PUCK  /  09')
-    const marquee = panel(g, 0, 0.051, 5.1, 6.45, 1.28, trim, name.toUpperCase())
+    const marquee = panel(g, 0, 0.051, 5.1, 6.45, 1.28, trim, name.toUpperCase(), 0, 'paint')
     marquee.rotation.x = -Math.PI / 2
 
     // Paper lanterns, corner braces, striped awnings and rows of tiny salvage batteries.
@@ -2267,10 +2262,6 @@ function animateCity(t, p, reach) {
 import { buildVertical, opening } from './vertical.js'
 import { viaducts, crossings, deckX, deckHeight } from './layout.js'
 const spans = []
-const glassDeck = mat.clone()
-glassDeck.transparent = true
-glassDeck.opacity = 0.17
-glassDeck.depthWrite = false
 for (let route of viaducts) {
   for (let z = 25; z < 189; z += 2) {
     let x = deckX(route, z + 1),
@@ -2278,7 +2269,8 @@ for (let route of viaducts) {
     const chunk = new T.Group()
     scene.add(chunk)
     chunk.position.set(x, y, z + 1)
-    spans.push({ x, z: z + 1, chunk, g:chunk, route, coverRadius:13 })
+    spans.push({ x, z: z + 1, chunk, g:chunk, route,
+      coverWeight:overheadCover(x,z+1,y,5.75,4,3,10) })
     // Shear the section across its width so adjacent ramps share the same seam.
     const shear = new T.Matrix4().makeShear(
       0,
@@ -2338,8 +2330,7 @@ for (let route of viaducts) {
         glow(chunk, side * 5.6, 2.65, 0, 2, 2, cyan)
       }
     }
-    const surface = finish(chunk)
-    spans.at(-1).surface = surface
+    finish(chunk)
     if (y === 8 && z % 14 === 1 && Math.abs(z - 100) > 14) {
       for (let s of [-1, 1]) {
         box(x + s * 5.3, 3.8, z + 1, 0.75, 7.6, 1.2, dark)
@@ -2457,16 +2448,9 @@ function animateFreight(t, p) {
     }
   }
 }
-export function showDeck(p, jump = 0, reach=0) {
+export function showDeck(p, reach=0) {
   for (let span of spans) {
-    const below =
-      p.deck !== span.route &&
-      Math.abs(p.x - deckX(span.route, p.z)) < 6.1 &&
-      Math.abs(p.z - span.z) < 16 &&
-      deckHeight(p.z) > (p.altitude || 0) + jump + 0.7
     span.chunk.visible = dist(span, p) < Math.max(52,reach)
-    span.surface.material = below ? glassDeck : mat
-    for (const light of span.chunk.children) if (light.isSprite) light.visible = !below
   }
 }
 
@@ -2477,7 +2461,7 @@ function* landmarkCover(sites){
   }
 }
 export function fadeCover(p,y,dt,view,landmarks=[]){
-  buildings.updateCover(view,p,y,dt,[cars,props,fixtures,spans,lots,bargeCover,trainCover,landmarkCover(landmarks)])
+  buildings.updateCover(view,p,y,dt,[cars,props,fixtures,spans,lots,bargeCover,trainCover,railCover,landmarkCover(landmarks)])
 }
 
 // Beyond the city the same voxel materials are used for cliffs, vegetation and relics.
@@ -3183,7 +3167,7 @@ for (const { x, z, angle, side, r } of curbs(54)) {
   g.userData.curb=true
   g.rotation.y = angle - (side * Math.PI) / 2
   if (stall++ % 3 === 0) {
-    panel(g, 0, 0.068, r + 1.6, 7.8, 1.56, tint, neighborhoodNames[zone])
+    panel(g, 0, 0.068, r + 1.6, 7.8, 1.56, tint, neighborhoodNames[zone], 0, 'paint')
     g.children.at(-1).rotation.x = -Math.PI / 2
   }
   for (let k = -6; k <= 6; k++) box(k * 0.62, 0.055, 1.88, 0.37, 0.045, 0.16, k % 3 ? tint : ink)

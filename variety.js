@@ -17,22 +17,6 @@ export function shuffleBag(items) {
   }
 }
 
-export function nightWeather() {
-  const next = shuffleBag([0, 0.1, 0.2, 0.34])
-  let target = next(),
-    intensity = target,
-    remaining = 20 + Math.random() * 35
-  return (dt) => {
-    remaining -= dt
-    if (remaining <= 0) {
-      target = next()
-      remaining = 30 + Math.random() * 55
-    }
-    intensity += (target - intensity) * (1 - Math.exp(-dt / 3))
-    return intensity
-  }
-}
-
 export const nextParcel = shuffleBag([
   {
     name: 'Hot ramen',

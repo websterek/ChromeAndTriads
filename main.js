@@ -1,4 +1,5 @@
 import { canvasPixelFont } from './pixelType.js'
+import { mapPixel, radarArrow, radarMarker, radarPulse } from './radarPaint.js'
 import { gameplayView, sceneView } from './viewBounds.js'
 import {campaignSaves} from './campaignSaves.js'
 import {destructibleSites} from './destructibleSites.js'
@@ -37,10 +38,10 @@ import { trike } from './handling.js'
 import { enforcement } from './response.js'
 import { emergencyService } from './emergencies.js'
 import { workYard } from './yard.js'
-import { weatherField } from './weather.js'
+import { cityWeather, weatherField } from './weather.js'
 import { destinations } from './ranges.js'
 import { createCaves } from './caves.js'
-import { cameraResponse, tireFeedback } from './feel.js'
+import { cameraResponse, springFollow, tireFeedback } from './feel.js'
 import { pursuits, dispatch, pursue, drawPursuit, pursuitTarget } from './pursuit.js'
 import { vehicleEvents } from './vehicleRaces.js'
 import { driverLife } from './drivers.js'
@@ -50,7 +51,7 @@ import { arcade, lockPosition } from './arcade.js'
 import {nightBus} from './nightbus.js'
 import {cup, cupBoard, cupComplete, unlocked, startGrid, recordDrive, validDrive} from './midnight.js'
 import {drivePower, lightTrails} from './drive.js'
-import { randomChoice, nightWeather, nextParcel, parcelStatus, nextPassenger } from './variety.js'
+import { randomChoice, nextParcel, parcelStatus, nextPassenger } from './variety.js'
 import { tr, trHTML, language, setLanguage } from './locale.js'
 import {
   races, raceStarts, flyingFlags, mapFlags,
@@ -72,7 +73,7 @@ import { describe, icon, moveFocus } from './menus.js'
 import { line } from './phone.js'
 import { effects } from './effects.js'
 import { curbs } from './roads.js'
-import { smallTalk, staffStreets } from './crowd.js'
+import { refusals, smallTalk, staffStreets, streetDisposition } from './crowd.js'
 import { cityLife, outageAt, junctions } from './life.js'
 import { rink } from './puck.js'
 import { clubs } from './festival.js'
@@ -269,6 +270,7 @@ function loadProgress() {
   return defaults
 }
 const data = loadProgress()
+const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')
 if(zeroSlot){
   data.chapter=-1
   data.ending='Zero-Day Syndicate'
@@ -282,7 +284,10 @@ let shownLevel = linkLevel(data), unlockUntil = 0
 function save() {
   try {
     localStorage.setItem(storage, JSON.stringify(data))
-  } catch {}
+    return true
+  } catch {
+    return false
+  }
 }
 let health = 100,
   energy = 100,
@@ -292,8 +297,7 @@ let health = 100,
   job = null,
   pin = null,
   tipTime = 0,
-  stun = 0,
-  zoom = 1
+  stun = 0
 const player = () => ride || host
 const origin = () => inside || player()
 const needsCourier = () => data.chapter === 2 && host.role !== 'Courier'
@@ -416,7 +420,7 @@ function settings(section='', focus=0) {
     Display:()=>[
       toggle('fine','Pixel detail','Fine','Classic','Display','Pixel rendering resolution',0,resize),
       toggle('enhanced','Lighting','Neon','Basic','Display','Shadows, bounce light and bloom',1),
-      toggle('steady','Camera motion','Reduced','Full','Display','Camera shake and speed zoom',2),
+      toggle('steady','Camera motion','Reduced','Full','Display','Camera shake and driving look-ahead',2),
     ],
     'Language & hints':()=>[
       [language==='pl'?'Język / Polski':'Language / English',()=>{
@@ -510,7 +514,7 @@ function startZeroDay(quick){
     host:()=>host,time:()=>time,player,ride:()=>ride,release:eject,
     available:()=>!inside&&!job&&!pin&&!surveying()&&!following()&&!tracing()&&!cupSession&&!railTrip&&!sprint&&!match&&!street.active(),
     route(){pin=null;data.trace=data.followLedger=data.surveyActive=false;save()},
-    focus(){focus.set(hero.x,0,hero.z)},
+    focus(){snapFocus(hero.x,0,hero.z)},
     home:openStarterLoft, atHome:()=>inside===den,
     canDrive:()=>!drivingRestriction(),
     wanted:()=>heat>0,heat(v){heat=v;if(v)disguised=false},rig:dockGetaway,
@@ -562,6 +566,14 @@ function begin(quick = false) {
   )
 }
 const continuing = zeroSlot ? !!data.jade : !!(data.intro || data.chapter || (!data.pendingIntro && (data.jobs || data.rep)))
+function returnToMainMenu(message = 'Continue will resume your saved campaign checkpoint. Temporary jobs and borrowed bodies end when you leave.') {
+  menu('Return to Main Menu', message, [
+    ['Save and return',()=>{
+      if(!save())return returnToMainMenu('Could not save your game. Keep playing or try saving again.')
+      location.reload()
+    },['home','Save your campaign and open the title screen']],
+  ],'settings',null,crewDeck)
+}
 function newGame(back = null) {
   const campaign = zeroSlot ? 'Zero-Day Syndicate' : 'Ghost Signal'
   menu('New Game',campaign+'<br>Start from the opening in a new save slot. Your previous run stays in Saved Games.',[
@@ -613,7 +625,7 @@ function refreshLanguage() {
   $('cinema-help').textContent = tr('CLICK OR SPACE TO CONTINUE　 /　 ESC TO SKIP')
   $('league-help').textContent = tr('FIRST TO 3　 /　 WASD MOVE　 SPACE DASH　 ESC LEAVE')
   $('race-you').textContent = tr('▲ You')
-  $('photo-help').textContent = tr('WASD Pan　 Wheel Zoom　 F Filter　 Q/E Light　 P Pose　 Enter PNG　 Esc Close')
+  $('photo-help').textContent = tr('WASD Pan　 +/− Zoom　 F Filter　 Q/E Light　 P Pose　 Enter PNG　 Esc Close')
   $('actions').lastHints = null
   describe($('begin'), continuing ? 'Continue' : 'New Game', [
     'play',
@@ -674,6 +686,7 @@ function menu(title, body, options = [], layout = '', actor = null, parent = nul
   panel.cabinet = null
   panel.menuParent = parent
   panel.setAttribute('data-menu-depth',parent?'sub':'root')
+  panel.setAttribute('data-menu-motion',data.steady?'off':'on')
   panel.tick = null
   panel.hotkeys = ''
   panel.actions = []
@@ -730,6 +743,17 @@ function menu(title, body, options = [], layout = '', actor = null, parent = nul
   }
   panel.showModal()
   panel.scrollTop = 0
+}
+function transitionScene(entering, doorway = false) {
+  if(data.steady || reducedMotion?.matches)return
+  const overlay=$('game-transition')
+  for(const animation of overlay.getAnimations?.() ?? [])animation.cancel()
+  const edge=doorway ? (entering?'inset(0 100% 0 0)':'inset(0 0 0 100%)') :
+    (entering?'inset(100% 0 0)':'inset(0 0 100%)')
+  overlay.animate?.([
+    {opacity:.78,clipPath:'inset(0)'},
+    {opacity:0,clipPath:edge},
+  ],{duration:doorway?224:192,easing:'steps(8, end)'})
 }
 let payoutTime = 0
 function earn(sum) {
@@ -802,6 +826,8 @@ function enter(o, fromRoof = false) {
     if (plan.cab) plan.cab.position.y = plan.height
   } else place(host, room.position.x, 4.6)
   host.g.rotation.y = fromRoof ? Math.PI : 0
+  snapFocus(host.x,level(host),host.z)
+  if(!film)transitionScene(true,true)
 }
 let loftRack, loftCat
 function furnishLoftProps(){
@@ -862,7 +888,7 @@ function openStarterLoft() {
   hero.altitude=hero.g.position.y=plan.height
   plan.cab.position.y=plan.height
   hero.g.rotation.y=Math.PI*.5
-  focus.set(hero.x,plan.height,hero.z)
+  snapFocus(hero.x,plan.height,hero.z)
 }
 
 function exit(to = inside) {
@@ -871,6 +897,8 @@ function exit(to = inside) {
   host.altitude = 0
   inside = null
   place(host, to.x + (to === den ? 1.6 : 0), to.z + (to === den ? 3.5 : 0))
+  snapFocus(host.x,level(host),host.z)
+  if(!film&&!shutdown)transitionScene(false,true)
 }
 const ownsTalon=()=>data.vehicles.includes('talon')
 const vehiclePart=key=>['tuned','stabilized','reinforced'].includes(key)
@@ -1419,6 +1447,7 @@ function crewDeck(section='') {
       ['Games & races',()=>crewDeck('Games & races'),['flag','Races, fights and arcade games']],
       ['The Block',()=>blockLife.open('',crewDeck),['home','Apartments, businesses and local services','F3']],
       ['Help & settings',()=>crewDeck('Help & settings'),['settings','Field guide, audio and display']],
+      ['Main Menu',()=>returnToMainMenu(),['home','Save and return to the title screen']],
     ],'crew')
 }
 function quests() {
@@ -1691,11 +1720,14 @@ function recall(craft = talon) {
   place(craft, x, z)
   flash('#2cffed')
   tone(490)
+  const restricted=drivingRestriction(craft)
+  if(restricted)return tip(pool.name(craft)+' • '+restricted)
+  if(craft.canFly && drivingRestriction(craft,true))return tip(pool.name(craft)+' delivered • F to board')
   tip(pool.name(craft)+(craft===raceTaxi?' delivered • F to board, E for fares':craft.tool?' • F → G  '+craft.action:craft.canFly?' delivered • F to board, V to fly':' delivered • F to board'))
 }
 const pilotFrames = new Set(['Courier','Scout','Officer'])
 function drivingProfile(frame){
-  if(frame===hero&&jade?.exposed())return 'core'
+  if(frame===hero&&jade)return 'vex'
   if(frame.machine || frame.jade==='janitor' || Object.hasOwn(specs,frame.role))return 'device'
   if(frame.jade==='brute'||frame.jade==='torq')return 'heavy'
   if(frame===hero)return 'all'
@@ -1704,7 +1736,7 @@ function drivingProfile(frame){
 }
 function drivingRestriction(vehicle, flight=false){
   const profile=drivingProfile(host)
-  if(profile==='core')return 'The Core has no driving controls • Link to a walking robot with Q'
+  if(profile==='vex')return 'Vex needs a compatible host to drive • Press Q to link'
   if(profile==='device')return 'This robot cannot drive vehicles • Link to a walking robot with Q'
   if(profile==='heavy'&&!vehicle?.tool)return 'This chassis is too large for the driver’s seat'
   if(vehicle?.tool && !['all','work','heavy'].includes(profile))
@@ -1715,6 +1747,7 @@ function drivingRestriction(vehicle, flight=false){
 }
 function drivingNote(frame){
   switch(drivingProfile(frame)){
+    case 'vex':
     case 'device': return 'No vehicle controls'
     case 'heavy': return 'Work vehicles only'
     case 'work': return 'Street vehicles and work rigs'
@@ -2228,9 +2261,12 @@ function busStatus(stop) {
   const wait = busWait(stop)
   return wait ? 'Next bus in ' + wait + ' s' : 'Bus boarding'
 }
+function trackBusStop(stop) {
+  pin=stop
+  tip('Night bus stop marked • '+stop.site)
+}
 function pinBusStop(near = origin()) {
-  pin = nearest(busStops, near)
-  tip('Night bus stop marked • ' + pin.site)
+  trackBusStop(nearest(busStops,near))
 }
 function transitOptions(back = null) {
   return [
@@ -2243,7 +2279,7 @@ function timetable(back = null) {
     'Walk to a stop and press E when the bus arrives. The map can mark a stop.' +
     '<br>' + (cupComplete(data) ? 'Midnight Cup pass • Free rides' : 'Outbound ₡65 • Return to Foundry Circle free'),
     busStops.map(stop => [
-      stop.site, () => { pin = stop }, ['car', busStatus(stop), Math.round(dist(origin(),stop))+' m']
+      stop.site, () => trackBusStop(stop), ['car', busStatus(stop), Math.round(dist(origin(),stop))+' m']
     ]), 'transit', null, back)
 }
 function busStopMenu(stop) {
@@ -2273,7 +2309,7 @@ function shuttle(to) {
       $('coach').hidden = true
       $('hud').hidden = false
       place(host, to.x, to.z)
-      focus.set(to.x, level(host), to.z)
+      snapFocus(to.x, level(host), to.z)
       pin = null
       tip(to.site + ' • ' + to.name)
     }, data.steady, T.MathUtils.clamp(dist(from,to)/22, 8, 24))
@@ -2283,7 +2319,7 @@ const caves = createCaves({
   keys, pixels, data, earn, stride, tr, label: $('underpass'),
   leave(to) {
     place(host, to.x, to.z)
-    focus.set(host.x, 0, host.z)
+    snapFocus(host.x, 0, host.z)
     pin = null
     $('hud').hidden = false
     discover(to)
@@ -3018,9 +3054,10 @@ function wireMenu() {
           ride = pin = null
           place(host, sites[1].x, sites[1].z)
           host.g.rotation.y = -Math.PI / 2
-          focus.set(host.x, 0, host.z)
+          snapFocus(host.x, 0, host.z)
           const route=mode?[0,1,2,1,0,1]:[0,1,2]
           job = { type: 'Run the wire', wire: true, route, phase: 0, target: pads[0], reward: 0, limit: mode?11:7 }
+          transitionScene(true)
         },
       ]),
     ],
@@ -3031,7 +3068,8 @@ function endSprint(win) {
   scene.remove(host.g)
   ;({ host, ride, pin, time, boot, yaw } = sprint)
   sprint = job = null
-  focus.set(player().x, 0, player().z)
+  transitionScene(false)
+  snapFocus(player().x, 0, player().z)
   $('cover').hidden = !boot
   $('hud').hidden = boot
   keys.clear()
@@ -3110,6 +3148,7 @@ function leaveCup() {
     $('hud').hidden = true
   }
   cupSession = null
+  transitionScene(false)
   job = null
   ride = previousRide
   pin = previousPin
@@ -3120,7 +3159,7 @@ function leaveCup() {
   racer.rigid.setLinearVelocity(velocity)
   racer.rigid.setAngularVelocity(spin)
   for (const body of parked) body.setActive(true)
-  focus.set(player().x, 0, player().z)
+  snapFocus(player().x, 0, player().z)
   keys.clear()
   radio.play(null)
   motion.reset()
@@ -3282,7 +3321,8 @@ function enterCup(event, trial) {
   })
   racer.g.children[0].scale.z = 1
   place(racer, x, z)
-  focus.set(x, 0, z)
+  snapFocus(x, 0, z)
+  transitionScene(true)
   if (event.air) {
     pin = null
     racer.altitude = 4.2
@@ -3479,6 +3519,7 @@ function startRace(event = races[0], start = origin()) {
   if(wager&&data.cash<100)return tip('Need ₡100 for the reserved wager')
   clearBolts()
   job = prepareRace(event, start)
+  if(!cupSession)transitionScene(true)
   if(wager){
     pendingWager=null
     data.cash-=100
@@ -3525,6 +3566,7 @@ function results(race, finished) {
     .join('')
   const quick = !!cupSession
   if (quick) leaveCup()
+  else transitionScene(false)
   const prize = !wasComplete && cupComplete(data)
   if (prize) music.play([1, 2, 3, 2, 3])
   const next = finished && stage >= 0 && cup[stage + 1]
@@ -4263,7 +4305,7 @@ function drive() {
     return
   }
   const profile=drivingProfile(host)
-  if(profile==='core'||profile==='device')return tip(drivingRestriction())
+  if(profile==='vex'||profile==='device')return tip(drivingRestriction())
   if(host.upper?.carrier?.cargo)return tip('Space to jump off the load')
   let c = host.upper?.carrier || nearest(
     cars,
@@ -4598,6 +4640,7 @@ function challenge(site, quick = false) {
         hockey.start(site,host,i===1)
         $('hud').hidden=true
         $('league').hidden=false
+        transitionScene(true)
       }]),
     ],
     'sport',
@@ -4606,6 +4649,7 @@ function challenge(site, quick = false) {
 function endMatch(win) {
   const site = match
   match = null
+  transitionScene(false)
   keys.clear()
   $('league').hidden = true
   $('hud').hidden = titleHockey
@@ -5054,9 +5098,19 @@ function action(run = false) {
   let person = nearbyBot()
   if (person && dist(person, p) < 3) {
     if (run) {
+      const scripted=person===courier || person.jade || person.call || person.aid
+      const disposition=scripted || person.motorist ? 'helpful' : (person.disposition ??= streetDisposition())
+      if(refusals[disposition]){
+        person.lastLine=randomChoice(refusals[disposition],person.lastLine)
+        return life.say(person,person.lastLine,2.4,true)
+      }
       person.g.rotation.y = Math.atan2(person.x - p.x, person.z - p.z)
       person.talk = time + 3
       if(person.motorist)return motorists.talk(person,menu)
+      if(disposition==='chatty'){
+        person.lastLine=randomChoice(smallTalk,person.lastLine)
+        return menu(person.role+'  /  '+district(person),person.lastLine,[],'talk',person.g)
+      }
       const services = []
       if (person.role === 'Medic' && health < 100)
         services.push([
@@ -5148,7 +5202,7 @@ function action(run = false) {
             'Green cubes hide crew funds. There’s one in each district.',
             'The trains still run. Look for the blue M on the city map.',
           ]),
-        [...services, ...(job ? [] : [['Take a delivery', () => contract('Delivery')]])],
+        [...services, ...(!job && person.role==='Courier' ? [['Take a delivery', () => contract('Delivery')]] : [])],
         'talk', person.g,
       )
     }
@@ -5412,12 +5466,18 @@ const fights = streetFights({
     flash('#ff2855')
   },
 })
-let nextSiren = 0, incident=null
+let nextSiren = 0, sirenCar=null, stopSiren=null, incident=null
+function silencePolice(){
+  stopSiren?.()
+  stopSiren=sirenCar=null
+  nextSiren=0
+}
 function policeDoor(cop,car,side,leaving) {
   const door=(cop.hatch ??= hatch.clone())
   door.position.set(1.16*side,1.29,-1.05)
   car.g.add(door)
   car.unloading=true
+  car.priority=false
   car.limit=0
   cop.inDoor=true
   cop.motion={door,side,leaving,car,t:0,x:cop.x,z:cop.z}
@@ -5504,17 +5564,22 @@ function police(dt, controlled) {
   const safe = (inside && !remote) || cupSession || job?.course || street.active() || match || sprint
   const tracking = !safe && !offline && !disguised && !boostedNow('Scout')
   const stars = tracking ? rating() : 0
-  response.tick(dt, time, stars, p, target, bodyJump)
+  response.tick(dt, time, stars, p, target, bodyJump, safe?[]:emergencies.calls,controlled)
   airPatrol(dt, p, response.ready(3,12), target)
-  if(time>=nextSiren && response.active.length){
-    const car=nearest(response.active,p)
-    const distance=dist(car,p)
-    if(distance<75){
-      music.contact('siren',1-T.MathUtils.smoothstep(distance,5,75),stereoPan(car))
-      nextSiren=time+1.65
+  if(sirenCar && (!sirenCar.priority || sirenCar.taken || dist(sirenCar,controlled)>=75))
+    silencePolice()
+  if(time>=nextSiren){
+    const car=nearest(response.onSignal,controlled)
+    if(car && dist(car,controlled)<75){
+      stopSiren?.()
+      sirenCar=car
+      stopSiren=music.contact('siren',1-T.MathUtils.smoothstep(dist(car,controlled),5,75),stereoPan(car))
+      nextSiren=time+1.85
     }
   }
   const context = { dt,time,p,jump:bodyJump,ride:bodyRide,stars }
+  const haze=weatherAt(p).haze
+  const visibility=haze>.2 ? 40-(haze-.2)*28 : Infinity
   if (safe || inside || job || host.machine || boarding) fights.finish()
   if (safe || (!fights.gang.length && !factions.current()?.alarm && (disguised || boostedNow('Scout')))) fights.clearShots()
   else fights.advance(dt,context,{p:controlled,jump,ride})
@@ -5575,7 +5640,7 @@ function police(dt, controlled) {
       return
     }
     cop.grab=0
-    if (!safe && fights.engage(cop,target,context,i===2)) return
+    if (!safe && dist(cop,target)<visibility && fights.engage(cop,target,context,i===2)) return
     let dest = target
     if(i<2 && dist(cop,target)>12 && patrols.some(other=>other!==cop && other.active && dist(other,cop)<6)){
       const d=dist(cop,target),side=i===0?-1:1
@@ -5604,6 +5669,7 @@ function police(dt, controlled) {
     incident.age+=dt
     incident.stars=stars
   }
+  if(closest>visibility)closest=Infinity
   const responding=incident && dist(p,incident)<38 && incident.age<28
   if (!disguised)
     heat = Math.max(
@@ -5629,7 +5695,7 @@ function police(dt, controlled) {
 
 // Capture the first lethal hit. Resolve it only after this frame's shielding
 // and healing, before a mission timeout can replace the result with a menu.
-let shutdown = null, fatalHit = '', lethalHit=null, impactZoom=0
+let shutdown = null, fatalHit = '', lethalHit=null
 const recentDamage=[]
 function blastCars(at,floor,radius,power=6){
   for(const car of cars){
@@ -5779,7 +5845,7 @@ function breakLink() {
   boosted=takeoff=pendingAction=null
   jump=lift=bufferedJump=0
   if(falling)resumeFall(falling)
-  focus.set(hero.x,level(hero)+jump,hero.z)
+  snapFocus(hero.x,level(hero)+jump,hero.z)
   tip(jade?'Shell lost • Q a fresh host':'Shell lost • Returned to Vale')
   tone(160)
 }
@@ -5788,6 +5854,7 @@ function showShutdown(onlineLoss=false) {
   factions.finish()
   stopDerby()
   if (shutdown) return
+  silencePolice()
   const fee = onlineLoss?0:jade?Math.floor(data.cash*.2):Math.min(200, data.cash)
   const vehicle=!!ride&&host===hero
   const target=vehicle?ride:hero
@@ -5800,10 +5867,9 @@ function showShutdown(onlineLoss=false) {
     music.contact('hit',1.25)
   }
   motion.kick(1,0,-1)
-  impactZoom=0
   blockLife.cancel()
   shutdown=collapse(scene,target,vehicle,jade?.exposed(),hit,steady)
-  if(host!==hero)focus.set(hero.x,level(hero),hero.z)
+  if(host!==hero)snapFocus(hero.x,level(hero),hero.z)
   health = 0
   keys.clear()
   pendingAction = null
@@ -5848,7 +5914,7 @@ function respawn() {
   resetFall(hero)
   lethalHit=null
   recentDamage.length=0
-  halfHeight=10.8*zoom
+  halfHeight=streetHalfHeight
   host.g.rotation.z=0
   slide=null
   shutdown = lastHit = null
@@ -5921,7 +5987,7 @@ function respawn() {
   job = null
   hero.fall = hero.altitude = hero.bridgeHeight = 0
   hero.g.rotation.z = 0
-  focus.set(hero.x, 0, hero.z)
+  snapFocus(hero.x, 0, hero.z)
   $('hud').hidden = false
   flash('#51faff')
   tone(660)
@@ -5933,7 +5999,14 @@ let yaw = baseYaw,
   sn = Math.sin(yaw),
   cs = Math.cos(yaw)
 const focus = new T.Vector3(hero.x, 0, hero.z)
-let halfHeight = 10.1
+const focusVelocity = new T.Vector3()
+const followTarget = new T.Vector3()
+function snapFocus(x,y,z) {
+  focus.set(x,y,z)
+  focusVelocity.set(0,0,0)
+}
+const streetHalfHeight = 10.8
+let halfHeight = streetHalfHeight
 let thermalUntil=0
 let driveBlend = 0, wallBlend = 0,
   vista = 0
@@ -5980,7 +6053,7 @@ function scopeView(dt,p,active){
 }
 function follow(dt, p) {
   const scoped=scopeActive()
-  // Vehicles use the walking heading. Speed still controls look-ahead and zoom.
+  // Vehicles keep the walking heading and lead along their direction of travel.
   const driving = ride && !data.steady && !scan && !inside && !sprint
   const speed = driving ? Math.abs(ride.speed) : 0
   const followSpeed = T.MathUtils.smoothstep(speed,1.2,6)
@@ -5990,18 +6063,13 @@ function follow(dt, p) {
   sn = Math.sin(yaw)
   cs = Math.cos(yaw)
   vista = T.MathUtils.damp(vista, !scoped && !scan && !inside && keys.has('KeyZ') ? 1 : 0, 4.2, dt)
-  const lens = motion.tick(dt, data.steady || shutdown?.steady || scan || inside || !!sprint, !shutdown&&ride?.boosting)
-  impactZoom=Math.max(0,impactZoom-dt*1.65)
+  motion.tick(dt, data.steady || shutdown?.steady || scan || inside || !!sprint, !shutdown&&ride?.boosting)
   const shellSpeed = !data.steady && host.machine ? Math.hypot(host.vx || 0, host.vz || 0) : 0
-  const targetHeight = scoped ? 6.2 : scan
-    ? data.boost
-      ? 24
-      : 17
-    : (inside ? 9.6 : host.rail ? 21 : railTrip ? 14.5 : ride ? 13.8+Math.min(7.5,speed*.3) : host.wall ? 9.6 : 10.8 + Math.min(4, shellSpeed * .16)) * zoom
+  const targetHeight = scoped ? 6.2 : scan ? (data.boost ? 24 : 17) : streetHalfHeight
   const close=shutdown&&!shutdown.steady
   const height=close?(shutdown.vehicle?7.2:4.7)+Math.max(0,shutdown.elapsed-.66)*1.5:
-    T.MathUtils.lerp(targetHeight*lens*(data.steady?1:1-impactZoom*.44),45,vista)
-  halfHeight=T.MathUtils.damp(halfHeight,height,close?8:impactZoom?14:scan?10:6,dt)
+    T.MathUtils.lerp(targetHeight,45,vista)
+  halfHeight=T.MathUtils.damp(halfHeight,height,close?8:scan?10:6,dt)
   // Lead along actual travel. Limit the lead on narrow displays and
   // ease back towards center during a slow reverse.
   const velocity = shutdown ? null : driving ? ride.rigid.getLinearVelocity() : shellSpeed ? {x:host.vx, y:host.vz} : null
@@ -6009,15 +6077,20 @@ function follow(dt, p) {
   const lead = Math.min(driving ? (ride.speed<0 ? .24 : .46) : .32,
     halfHeight * .54 * Math.min(1,innerWidth/innerHeight) / Math.max(1,Math.hypot(vx,vz)))
   const lookX = p.x + vx*lead, lookZ = p.z + vz*lead
+  const followY = level(p) + jump * 0.65 + Math.min(jump, takeoff?.height || 0) * 0.35
+  const switching = switchUntil > time && !data.steady
   const delta = Math.hypot(p.x - focus.x, p.z - focus.z)
-  if (delta > (switchUntil>time&&!data.steady?65:ride || shellSpeed ? 20 : 5)) focus.set(p.x, 0, p.z)
-  else {
-    focus.x = T.MathUtils.damp(focus.x, lookX, 10, dt)
-    focus.z = T.MathUtils.damp(focus.z, lookZ, 10, dt)
-  }
-  if(shutdown){
-    focus.x=T.MathUtils.damp(focus.x,p.x,18,dt)
-    focus.z=T.MathUtils.damp(focus.z,p.z,18,dt)
+  const snapDistance = switching ? 65 : data.steady ? (ride ? 20 : 5) : 22
+  if (delta > snapDistance) snapFocus(p.x, followY, p.z)
+  else if (data.steady || shutdown) {
+    focusVelocity.set(0,0,0)
+    const rate = shutdown ? 18 : 10
+    focus.x = T.MathUtils.damp(focus.x, lookX, rate, dt)
+    focus.y = T.MathUtils.damp(focus.y, followY, 10, dt)
+    focus.z = T.MathUtils.damp(focus.z, lookZ, rate, dt)
+  } else {
+    followTarget.set(lookX, followY, lookZ)
+    springFollow(focus, focusVelocity, followTarget, switching ? 13 : driving ? 9 : 11, 12, dt)
   }
   const halfWidth = (halfHeight * innerWidth) / innerHeight
   camera.left = -halfWidth
@@ -6025,7 +6098,6 @@ function follow(dt, p) {
   camera.top = halfHeight
   camera.bottom = -halfHeight
   camera.updateProjectionMatrix()
-  focus.y = T.MathUtils.damp(focus.y, level(p) + jump * 0.65 + Math.min(jump, takeoff?.height || 0) * 0.35, 10, dt)
   if(shutdown)focus.y=level(p)+.65
   wallBlend = T.MathUtils.damp(wallBlend, p.wall ? 1 : 0, 6, dt)
   driveBlend = T.MathUtils.damp(driveBlend, driving ? .6 + .4*followSpeed : 0, 4.5, dt)
@@ -6096,7 +6168,6 @@ function driverImpact(car, impulse, otherCar, contact) {
   alarm(car, 14)
   if (impulse > 5500) {
     if(impulse>14500){
-      impactZoom=.64
       fx.fireball(contact||car,level(car)+.35)
       if(contact && level(car)<1.5)destructibles.shock(contact,0,Math.min(120,impulse/160),4.5)
       music.contact('blast',.58)
@@ -7158,9 +7229,35 @@ window.addEventListener('pointerdown', (e) => {
   }else if(e.button===0||e.button===2)attack(e.button===2,true)
 })
 window.addEventListener('contextmenu', (e) => e.preventDefault())
-const weather = nightWeather()
+const weather = cityWeather()
+const weatherZone=p=>{
+  const index=regions.indexOf(regionAt(p.x,p.z))
+  return index<0?regions.length:index
+}
+const weatherAt=p=>weather.read(weatherZone(p))
+const roadSlip=p=>weatherAt(p).slip
+const stormBolt=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xc9d9ff,fog:false}))
+stormBolt.frustumCulled=stormBolt.visible=false
+scene.add(stormBolt)
+let thunderUntil=0
+function strikeGrid(p){
+  const site=nearest(life.sites,p,s=>dist(s,p)>9&&dist(s,p)<47&&s.cool<=time&&!life.faults.has(s))
+  const outage=life.breakGrid(site,'storm')
+  const at=outage?site:{x:p.x+22,z:p.z-16}
+  stormBolt.geometry.setFromPoints([
+    new T.Vector3(at.x+3,29,at.z-2), new T.Vector3(at.x-1,20,at.z),
+    new T.Vector3(at.x+2,15,at.z+1), new T.Vector3(at.x-.8,7,at.z),
+    new T.Vector3(at.x,1.8,at.z),
+  ])
+  thunderUntil=time+.17
+  music.contact('thunder',nearVolume(at,65),stereoPan(at))
+  if(outage){
+    fx.spray(site,1.6,0xc3deff,24)
+    tip('Lightning hit the grid • Local blackout')
+  }
+  return outage
+}
 const drawTrails=lightTrails(scene)
-let rainfall = weather(0)
 function update(dt, playerDt = dt) {
   if (shutdown) return
   if(health<=0)return showShutdown()
@@ -7187,7 +7284,7 @@ function update(dt, playerDt = dt) {
   time += dt
   blockLife.tick(dt)
   if(railTrip)railFrame(dt)
-  rainfall = weather(dt)
+  const lightning=weather.tick(dt,weatherZone(player()),!inside&&!railTrip&&!cupSession&&!job?.course&&!street.active())
   radio.tick(dt, job)
   if (payoutTime > 0) {
     payoutTime = Math.max(0, payoutTime - dt)
@@ -7242,10 +7339,10 @@ function update(dt, playerDt = dt) {
     host.g.rotation.y-=u*dt*2.7
   }
   tether.tick(dt, host, keys.has('KeyU') && !ride && !inside && !jump && !boarding && !cupSession && !sprint && !host.fall)
-  const drivingRegion = ride && regionAt(ride.x, ride.z)
-  const wetRoad = ride && !inside && (!drivingRegion || drivingRegion === regions[3]) ? rainfall / .34 : 0
+  const conditions=weatherAt(p)
+  const slip=ride && !inside && !cupSession ? conditions.slip : 0
   simulate(dt, ride, host, -v, u,
-    (keys.has('Space') && (!host.cargo || host.role==='Parcel trike')), !!cupSession, wetRoad)
+    (keys.has('Space') && (!host.cargo || host.role==='Parcel trike')), !!cupSession, slip, roadSlip)
   waterContact(ride,dt)
   if (!cupSession) yard.update(dt, ride, job?.course || street.active(),
     boarding ? 0 : held('BracketRight') - held('BracketLeft'))
@@ -7253,7 +7350,7 @@ function update(dt, playerDt = dt) {
     fx.spray(ride,level(ride)+.6,0xffcb59,7)
     music.contact('crash',.35)
   }
-  tires(ride, dt, wetRoad > .08, level(p))
+  tires(ride, dt, conditions.rain > .08 && !inside, level(p))
   if (cupSession) {
     if (ride === talon) animateTalon(ride, time)
     if (job.air) {
@@ -7351,7 +7448,7 @@ function update(dt, playerDt = dt) {
       music.contact('wet',.7)
     }
     if (!jade?.exposed()&&!jump && !host.fall && distance > .001 && Math.floor(phase / Math.PI) !== Math.floor(host.phase / Math.PI)) {
-      const wet = swimming || (rain.visible && rainfall > .08 && !inside)
+      const wet = swimming || (conditions.rain > .08 && !inside)
       music.contact(wet ? 'wet' : level(host) > 0 ? 'metal' : 'step', speed >= 9 ? 1 : .65)
       if (!inside && (wet || speed >= 9))
         fx.spray(host, level(host), wet ? 0x81dfff : 0xfdbd72, wet ? 4 : 2, -x, -z)
@@ -7365,6 +7462,7 @@ function update(dt, playerDt = dt) {
   streamCrowd(p, host, job?.rider,scopeActive()?100:60)
   trips.tick(time,dt,p,host,job?.rider,inside,railTrip)
   life.tick(time, dt, p, host, job?.rider, inside)
+  if(lightning)strikeGrid(p)
   if(!cupSession && !job?.course && !sprint && !match)destructibles.tick(dt,p)
   emergencies.tick(time, dt, p, ride, inside,
     !railTrip && freeRoaming() && !street.status() && !encounters.current() && !match,
@@ -7633,22 +7731,48 @@ guidance.count = 0
 scene.add(guidance)
 let directions = [],
   nextRoute = 0,
-  routeTarget = null
-function navigate(p, t) {
-  guidance.count = 0
+  routeTarget = null,
+  routeDriver = null,
+  routeCursor = 0
+function updateDirections(p, t) {
   if (!t || inside || scan || (t.deck !== undefined && (!job?.course || job.index)) || level(p) > 0) {
     directions = []
     routeTarget = null
     return
   }
-  if (routeTarget !== t || time >= nextRoute) {
+  if (routeTarget !== t || routeDriver !== p || time >= nextRoute) {
     directions = pathTo(p, t, !!ride, null, Infinity, !host.machine&&fieldJobs.crossing())
     nextRoute = time + (ride ? 0.34 : 0.67)
     routeTarget = t
+    routeDriver = p
+    routeCursor = 0
   }
+  // Follow the cached path between searches. Joining an upcoming segment
+  // drops its old starting point without asking the pathfinder every frame.
+  const clearance = ride ? 1.5 : 0.5
+  let closest = ride ? 3.2 : 1.8
+  let cursor = routeCursor
+  for (let i = cursor; i < Math.min(cursor + 4, directions.length - 1); i++) {
+    const a = directions[i], b = directions[i + 1]
+    const dx = b.x - a.x, dz = b.z - a.z
+    const along = ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)
+    if (along <= 0 || along > 1) continue
+    const join = { x: a.x + dx * along, z: a.z + dz * along }
+    const offset = dist(p, join)
+    if (offset > closest || !lineOpen(p, join, clearance)) continue
+    closest = offset
+    routeCursor = i + 1
+  }
+  while (routeCursor < directions.length && dist(p, directions[routeCursor]) < clearance + 0.35)
+    routeCursor++
+}
+function navigate(p, t) {
+  guidance.count = 0
+  updateDirections(p, t)
   let previous = p
   const matrix = new T.Matrix4()
-  for (let point of directions) {
+  for (let i = routeCursor; i < directions.length; i++) {
+    const point = directions[i]
     const length = dist(previous, point)
     if (length < 0.1) continue
     for (let offset = 1.6; offset < length; offset += 2.9) {
@@ -7718,7 +7842,7 @@ function draw(dt = 0, teach = true) {
   const reach=Math.hypot(camera.right,camera.top*1.4)+Math.hypot(focus.x-p.x,focus.z-p.z)+scopeOffset.length()+18
   vertical.draw(p, time, jump, reach)
   clinics.draw(p, time, !!inside || !!cupSession || !!sprint)
-  showDeck(p, jump, reach)
+  showDeck(p, reach)
   const train = inside && room.userData.plan.train
   if (train) train.position.x = Math.sign(time % 14 - 7) * Math.max(0, Math.abs(time % 14 - 7) - 2) ** 2 * 1.84
   localProps(p, time, outageAt, reach)
@@ -7746,7 +7870,9 @@ function draw(dt = 0, teach = true) {
   radioQuest.draw(p, time, job)
   drawActors(p, Math.max(49,reach), gameplayView)
   const subjectY=p.g?.position.y ?? (level(p)+jump)
-  cull(scopeActive()?{x:p.x+scopeOffset.x,z:p.z+scopeOffset.y}:p,vista,dt,subjectY,camera,inside?null:p)
+  const conditions=weatherAt(p)
+  cull(scopeActive()?{x:p.x+scopeOffset.x,z:p.z+scopeOffset.y}:p,vista,dt,subjectY,camera,inside?null:p,
+    conditions.haze,weather.read(0).flakes)
   fadeCover(inside?null:p,subjectY,dt,camera,landmarks)
   if (!inside && !cupSession && !scan) {
     for(const o of bots)if(o.g?.visible && time<o.scorchedUntil && time>=o.emberAt){
@@ -7769,9 +7895,11 @@ function draw(dt = 0, teach = true) {
     }
   }
   const region = regionAt(p.x, p.z)
-  rain.material.opacity = rainfall
-  rain.visible = rainfall > 0.01 && !inside && (!region || region === regions[3])
-  flakes.visible = !!region && !inside && region !== regions[3]
+  rain.material.opacity = conditions.rain
+  rain.visible = conditions.rain > .01 && !inside
+  flakes.visible = conditions.flakes > .01 && !inside
+  flakes.material.opacity=conditions.flakes
+  stormBolt.visible=!inside && time<thunderUntil && !data.steady && !reducedMotion?.matches
   if (flakes.visible) {
     flakes.material.color.set(region.color)
     updateFlakes(camera, drops, time, region === regions[0], region === regions[1])
@@ -7824,7 +7952,7 @@ function draw(dt = 0, teach = true) {
   }
   animateShards()
   jade?.appearance()
-  pixels.lighting(data.enhanced,inside?null:cityLights,p,rain.visible?rainfall:0,time,level(p)+jump)
+  pixels.lighting(data.enhanced,inside?null:cityLights,p,rain.visible?conditions.rain:0,time,level(p)+jump)
   emergencies.draw(p, inside || cupSession || sprint)
   if(shutdown)shutdown.pose(shutdown.steady?1.4:animationTime(shutdown.elapsed),camera)
   const render = () => renderCover(() => pixels.draw(scene, camera, inside ? null : life.faults, null, foreground))
@@ -7844,6 +7972,11 @@ const atlasContext = atlas.getContext('2d')
 atlasContext.translate(1024, 1024)
 atlasContext.scale(1024 / limit, 1024 / limit)
 drawDistricts(atlasContext)
+const playerPulse=()=>data.steady || reducedMotion?.matches ? 0 : Math.floor(time*5)%4
+const busMapColor='#ffd582'
+// Outpost counters and bus boarding points can be a single atlas pixel apart.
+// On the region map, a short stem connects the bus symbol to the actual stop.
+const busMapPoint=(stop,local)=>local?stop:{x:stop.x+44,z:stop.z}
 function map(canvas, full = false, local = false) {
   let ctx = canvas.getContext('2d'),
     size = canvas.width,
@@ -7851,6 +7984,7 @@ function map(canvas, full = false, local = false) {
     p = origin(),
     scale = size / (full ? (local ? 490 : mapSpan) : 105)
   ctx.save()
+  ctx.imageSmoothingEnabled = false
   ctx.translate(center, center)
   ctx.fillStyle = '#060e20'
   ctx.fillRect(-center, -center, size, size)
@@ -7858,31 +7992,71 @@ function map(canvas, full = false, local = false) {
   ctx.scale(scale, scale)
   if (!full) ctx.translate(-p.x, -p.z)
   ctx.drawImage(atlas, -limit, -limit, limit * 2, limit * 2)
-  if(full&&!local){
-    const labels=[...regions,{name:jade?'NEW KOWLOON-7':'KAIRO',x:0,z:0,color:'#91dadb'}]
-    ctx.font=canvasPixelFont(11/scale*size/Math.max(300,canvas.clientWidth||size))
+  function dot(point, color, radius) {
+    radarMarker(ctx,point,color,radius*scale)
+  }
+  function label(point, value, color, plate = false) {
+    const {x,z}=mapPixel(ctx,point)
+    ctx.save()
+    ctx.resetTransform()
+    ctx.font=canvasPixelFont(8)
     ctx.textAlign='center'
-    for(const region of labels){
-      const label=tr(region.name)
-      const width=ctx.measureText(label)?.width||175
+    ctx.textBaseline='middle'
+    if(plate){
+      const width=Math.ceil(ctx.measureText(value)?.width ?? 8)+4
       ctx.fillStyle='#061127'
-      ctx.fillRect(region.x-width/2-8,region.z-28,width+16,40)
-      ctx.fillStyle=region.color
-      ctx.fillText(label,region.x,region.z)
+      ctx.fillRect(x-Math.floor(width/2),z-5,width,10)
     }
-    for(const stop of [...destinations,...fieldStops])dot(stop,stop.color,7)
+    ctx.fillStyle=color
+    ctx.fillText(value,x,z)
+    ctx.restore()
+  }
+  function playerMarker(){
+    const at=full?mapPixel(ctx,p):{x:center,z:center}
+    if(!full)radarPulse(ctx,at.x,at.z,playerPulse())
+    radarArrow(ctx,at.x,at.z,(full?0:yaw)-(ride?.angle ?? host.g.rotation.y))
+  }
+  function busMarkers(){
+    for (const stop of busStops) {
+      const {x,z}=mapPixel(ctx,busMapPoint(stop,local))
+      if(x<0 || z<0 || x>=size || z>=size)continue
+      const at=mapPixel(ctx,stop)
+      ctx.save()
+      ctx.resetTransform()
+      ctx.fillStyle=busMapColor
+      if(!local)ctx.fillRect(at.x,at.z,Math.max(1,x-at.x),1)
+      ctx.fillStyle='#061127'
+      ctx.fillRect(x-4,z-4,9,9)
+      ctx.fillStyle=busMapColor
+      ctx.fillRect(x-3,z-3,7,6)
+      ctx.fillRect(x-2,z+3,1,1)
+      ctx.fillRect(x+2,z+3,1,1)
+      ctx.fillStyle='#061127'
+      ctx.fillRect(x-2,z-2,5,2)
+      ctx.restore()
+    }
+  }
+  if(full&&!local){
+    const labels=[...regions,{name:jade?'NEW KOWLOON-7':'KAIRO',x:0,z:-70,color:'#91dadb'}]
+    for(const region of labels)
+      label({x:region.x,z:region.z-35},tr(region.name),region.color,true)
+    for(const stop of [...destinations,...fieldStops]){
+      radarMarker(ctx,stop,'#071321',2.5)
+      radarMarker(ctx,stop,stop.color,1.5)
+    }
     const target=goal()
     if(target){
       ctx.strokeStyle='#ffe454'
-      ctx.lineWidth=4
+      ctx.lineWidth=1/scale
+      ctx.setLineDash([2/scale,1/scale])
       ctx.beginPath()
       ctx.moveTo(p.x,p.z)
       ctx.lineTo(target.x,target.z)
       ctx.stroke()
-      dot(target,'#ffe454',10)
+      radarMarker(ctx,target,'#ffe454',2.4,true)
     }
-    dot(p,'#052133',14)
-    dot(p,'#52ffff',9)
+    busMarkers()
+    playerMarker()
     ctx.restore()
     return
   }
@@ -7890,13 +8064,13 @@ function map(canvas, full = false, local = false) {
     ctx.beginPath()
     const span=crossings.get(route)
     ctx.strokeStyle = route===160 && drawbridge.closing ? '#ff394f' : span?.color ?? (route === 0 ? '#29aec6' : '#be569d')
-    ctx.lineWidth = 2.4
+    ctx.lineWidth = Math.max(2.4,1/scale)
     for (let z = span?88:25; z <= (span?116:189); z += 2) ctx.lineTo(deckX(route, z), z)
     ctx.stroke()
   }
   for(const line of railLines){
     ctx.strokeStyle=line.color
-    ctx.lineWidth=full?1.3:.52
+    ctx.lineWidth=1/scale
     ctx.beginPath()
     ctx.moveTo(line.start,line.z)
     ctx.lineTo(line.end,line.z)
@@ -7914,88 +8088,19 @@ function map(canvas, full = false, local = false) {
   }
   multiplayer.map(dot)
   for(const craft of airService.fleet)if(pool.owns(craft))dot(craft,'#7dedff',full?5:2)
-  function dot(o, c, r) {
-    ctx.beginPath()
-    ctx.fillStyle = c
-    ctx.arc(o.x, o.z, r, 0, Math.PI * 2)
-    ctx.fill()
+  const venueColors=['#ff965b','#ff5281','#52bdff','#ae82ff','#7e94ff','#fa6','#ff81d1','#60fcbb']
+  const venueIcons=['R','+','M','C','P','A','K','$']
+  for(const venue of places){
+    if(venue.front && (full || dist(venue,p)<=58))
+      label(venue.block,venueIcons[venue.id],venueColors[venue.id])
   }
-  if (!full || local)
-    for (let o of places) {
-      if (o.front) {
-        if (!full && dist(o, p) > 58) continue
-        ctx.save()
-        ctx.translate(o.block.x, o.block.z)
-        if (!full) ctx.rotate(-yaw)
-        ctx.fillStyle = ['#ff965b', '#ff5281', '#52bdff', '#ae82ff', '#7e94ff', '#fa6', '#ff81d1', '#60fcbb'][
-          o.id
-        ]
-        ctx.font = canvasPixelFont(full ? 11 : 6)
-        ctx.textAlign = 'center'
-        ctx.fillText(['R', '+', 'M', 'C', 'P', 'A', 'K', '$'][o.id], 0, full ? 4 : 2)
-        ctx.restore()
-      }
-    }
-  for (const shop of stores) {
-    if (!full && dist(shop,p)>58) continue
-    ctx.save()
-    ctx.translate(shop.x,shop.z)
-    if (!full) ctx.rotate(-yaw)
-    dot({x:0,z:0},'#101329',full?5.3:2.9)
-    ctx.fillStyle=shop.color
-    ctx.font = canvasPixelFont(full?9:5)
-    ctx.textAlign='center'
-    ctx.fillText(shop.mark,0,full?3:1.75)
-    ctx.restore()
+  for(const shop of stores){
+    if(full || dist(shop,p)<=58)label(shop,shop.mark,shop.color,true)
   }
-  if (full) {
-    ctx.save()
-    ctx.textAlign = 'center'
-    ctx.fillStyle = '#82dbe8'
-    ctx.font = canvasPixelFont(local ? 6 : 9)
-    for (const [x, z, name] of [
-      [-226, -142, 'ECHO BAY'],
-      [229, -72, 'GLASS INLET'],
-      [-221, 244, 'TIDE CUT'],
-      [242, 239, 'RUBY SOUND'],
-    ]) {
-      if (!local || Math.abs(x) < 205) ctx.fillText(name, x, z)
-    }
-    ctx.restore()
+  if(!local){
+    for(const site of destinations)dot(site,site.color,2.8)
+    for(const stop of fieldStops)dot(stop,stop.color,2.4)
   }
-  if (!local) for (const site of destinations) {
-    dot(site, site.color, full ? 7 : 2.8)
-    if (full) {
-      ctx.font = canvasPixelFont(14)
-      ctx.textAlign = 'center'
-      const x = clamp(site.x, -480, 480)
-      const z = site.name === 'Halo Ward' ? site.z + 24 : site.z - 15
-      ctx.fillStyle = '#071129'
-      ctx.fillRect(x-78,z-14,156,20)
-      ctx.fillStyle = site.color
-      ctx.fillText((site.kind === 'cave' ? '↓ ' : site.kind === 'city' ? '↕ ' : '◎ ') + site.name,x,z)
-    }
-  }
-  for (let to of fieldStops) {
-    dot(to, to.color, full ? 6 : 2.4)
-    if (full && !local) {
-      ctx.font = canvasPixelFont(17)
-      ctx.textAlign = 'center'
-      ctx.fillStyle = '#061127'
-      ctx.fillRect(to.x - 69, to.z - 32, 138, 22)
-      ctx.fillStyle = to.color
-      ctx.fillText(to.name, to.x, to.z - 16)
-    }
-  }
-  if (full && !local)
-    for (let zone of zones) {
-      ctx.font = canvasPixelFont(13)
-      ctx.textAlign = 'center'
-      ctx.fillStyle = '#081326eb'
-      ctx.fillRect(zone.x - 57, zone.z - 25, 114, 19)
-      ctx.fillStyle = '#b9defa'
-      ctx.fillText(district(zone), zone.x, zone.z - 11)
-    }
   sites.forEach((s, i) => {
     if (radioQuest.ready(i)) dot(s, radioQuest.done(i) ? '#44fff4' : '#ff4a99', full ? 4 : 1.75)
   })
@@ -8025,18 +8130,8 @@ function map(canvas, full = false, local = false) {
     }
   }
   dot(den, '#ea7aff', full ? 5 : 1.75)
-  function accessMark(x, z, icon, color) {
-    ctx.save()
-    ctx.translate(x, z)
-    if (!full) ctx.rotate(-yaw)
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = canvasPixelFont(full ? 10 : 6)
-    ctx.fillStyle = '#091528'
-    ctx.fillRect(full ? -4 : -2.5, full ? -5 : -3, full ? 8 : 5, full ? 10 : 6)
-    ctx.fillStyle = color
-    ctx.fillText(icon, 0, 0)
-    ctx.restore()
+  function accessMark(x,z,icon,color) {
+    label({x,z},icon,color,true)
   }
   for (const s of clinics.sites) accessMark(s.x,s.z,'✚',data.clinics[s.name]==='sold'?'#777e92':data.clinics[s.name]?'#54ffcd':'#ffc248')
   for (const r of roofs) accessMark(r.x, r.z, '↕', data.rooftops.includes(r.id) ? '#91a5bd' : '#ffd356')
@@ -8061,7 +8156,7 @@ function map(canvas, full = false, local = false) {
     for (const o of machines.machines)
       if (dist(p, o) < 52) dot(o, { Kite: '#ffab28', Weaver: '#ff56ce', Roller: '#aaff37' }[o.role], 1.7)
     for (const o of cars) if (dist(p,o)<53 && o!==ride)
-      dot(o, o.responding ? '#ff3158' : o.type==='Patrol' ? '#5e9cff' : o.type==='Taxi' ? '#ffbf35' : '#7893b3', o.responding ? 2.4 : 1)
+      dot(o, o.priority ? '#ff3158' : o.type==='Patrol' ? '#5e9cff' : o.type==='Taxi' ? '#ffbf35' : '#7893b3', o.priority ? 2.4 : 1)
     for (const m of response.mechs) if (m.active) {
       dot(m, m.dazed>time ? '#77d5fa' : '#ffae4a', 3)
       dot(m, '#3a0c1b', 1.4)
@@ -8090,27 +8185,20 @@ function map(canvas, full = false, local = false) {
   if (surveying()) survey.radar(ctx,dot,host,full)
   let t = goal()
   if (t) {
+    updateDirections(p, railTrip ? null : t)
     ctx.strokeStyle = '#ffe454'
-    ctx.lineWidth = full ? 1.6 : 0.8
-    ctx.setLineDash([2, 1.5])
+    ctx.lineWidth = 1/scale
+    ctx.setLineDash([2/scale,1/scale])
     ctx.beginPath()
     ctx.moveTo(p.x, p.z)
-    if (t === routeTarget) for (const step of directions) ctx.lineTo(step.x, step.z)
+    if (t === routeTarget) for (let i = routeCursor; i < directions.length; i++)
+      ctx.lineTo(directions[i].x, directions[i].z)
     ctx.lineTo(t.x, t.z)
     ctx.stroke()
-    dot(t, '#ffdd33', full ? 5 : 2.6)
+    radarMarker(ctx,t,'#ffdd33',2.4,true)
   }
-  ctx.translate(p.x, p.z)
-  ctx.rotate(-(ride?.angle ?? host.g.rotation.y))
-  let r = full ? 8 : 4
-  ctx.fillStyle = '#52ffff'
-  ctx.beginPath()
-  ctx.moveTo(0, -r * 1.45)
-  ctx.lineTo(r, r)
-  ctx.lineTo(0, r * 0.5)
-  ctx.lineTo(-r, r)
-  ctx.closePath()
-  ctx.fill()
+  if(full)busMarkers()
+  playerMarker()
   ctx.restore()
 }
 function cityMap(local = false, section = '') {
@@ -8195,18 +8283,20 @@ function cityMap(local = false, section = '') {
   }
   const shown=Object.hasOwn(mapGroups,section)?mapGroups[section]:[
     view,...opts.filter(isContext),
-    ['Places & transit',()=>cityMap(local,'Places & transit'),['map','Districts, shops and stations']],
+    ['Places & transit',()=>cityMap(local,'Places & transit'),['map','Bus stops, rail stations and shops']],
     ['Map missions',()=>cityMap(local,'Map missions'),['job','Track story leads and races']],
     ['City services',()=>cityMap(local,'City services'),['bolt','Power grid and emergency dispatch']],
   ]
   const hint = local
-    ? 'Point at a venue to identify it. Click to set a waypoint.'
+    ? 'Point at a stop or venue to identify it. Click to set a waypoint.'
     : 'Select a region for travel options. Click elsewhere to pin a route.'
   menu(
     section || (local ? 'City map' : 'Region map'),
-    '<div class="map-key"><span>'+(local?'▲':'●')+' You</span><strong>◆ Route</strong>'+
-    (local?'<span>◎ Transit</span><span>● Places</span><span>⚑ Race</span>':'<span>● Outposts</span>')+'</div>' +
-      '<canvas aria-label="District map" id="city" width="1000" height="1000"></canvas>' +
+    '<div class="map-key"><span>▲ You</span><strong>◆ Route</strong>'+
+    '<button id="map-bus-stops" type="button" class="map-key-bus"><span class="map-bus-icon" aria-hidden="true"></span> Bus stops</button>'+
+    (local?'<button id="map-rail-stations" type="button" class="map-key-rail">■ Rail stations</button><span class="map-key-place">■ Places</span><span class="map-key-race">⚑ Race</span>':'<span class="map-key-place">■ Outposts</span>')+'</div>' +
+      '<div class="city-map-canvas"><canvas aria-label="District map" id="city" width="216" height="216"></canvas>'+
+      '<span id="map-player-pulse" aria-hidden="true"></span></div>' +
       '<div id="map-hint">' +
       hint +
       '</div>' +
@@ -8216,8 +8306,17 @@ function cityMap(local = false, section = '') {
     shown,
     'atlas',null,section?()=>cityMap(local):null,
   )
+  const back=()=>cityMap(local,section)
+  $('map-bus-stops').onclick=()=>{panel.close();timetable(back)}
+  if(local)$('map-rail-stations').onclick=()=>{panel.close();railGuide(back)}
   const canvas = $('city')
   map(canvas, true, local)
+  const pulse=$('map-player-pulse')
+  const span=local?490:mapSpan, p=origin()
+  const x=(p.x/span+.5)*100, z=(p.z/span+.5)*100
+  pulse.hidden=x<0||x>100||z<0||z>100
+  pulse.style.left=x+'%'
+  pulse.style.top=z+'%'
   // The hover label and click target must agree, especially near overlapping markers.
   const markers = [
     ...incidents.map(o=>[o,incidentName(o),8]),
@@ -8245,10 +8344,15 @@ function cityMap(local = false, section = '') {
   ]
   const locations = markers.map(([o]) => o)
   function inspect(e) {
-    const span = local ? 490 : mapSpan
     const x = (e.offsetX / canvas.clientWidth - 0.5) * span,
       z = (e.offsetY / canvas.clientHeight - 0.5) * span
     const point = { x, z }
+    const stopHit=nearest(busStops,point,s=>{
+      const marker=busMapPoint(s,local)
+      return Math.abs(marker.x)<span/2 && Math.abs(marker.z)<span/2 &&
+        dist(marker,point)<4.5*span/canvas.width
+    })
+    if(stopHit)return {busStop:stopHit,label:'Night bus • '+stopHit.site+' • '+busStatus(stopHit)}
     if(!local){
       const stop=nearest([...destinations,...fieldStops],point)
       if(stop && dist(stop,point)<18)return {stop,label:stop.name+' • '+tr(stop.site||'Relay outpost')}
@@ -8274,8 +8378,9 @@ function cityMap(local = false, section = '') {
   }
   canvas.onmouseleave = () => ($('map-hint').textContent = tr(hint))
   canvas.onclick = (e) => {
-    const { stop, target, label, point } = inspect(e)
+    const { stop, busStop, target, label, point } = inspect(e)
     panel.close()
+    if (busStop) return trackBusStop(busStop)
     if (stop) return destination(stop)
     if (target) {
       if(landmarks.includes(target))return runs.regionMenu(target.region)
@@ -8512,6 +8617,8 @@ function hud(race) {
       '☾  ' +
       new Date((23 * 60 + 48 + Math.floor(data.block.clock / 5)) * 60000).toISOString().slice(11, 16),
   )
+  $('weather-status').hidden=!!inside
+  text('weather-status',weatherAt(p).name)
   text('vitals', (host===hero?'HULL '+Math.ceil(health):'SHELL '+Math.max(0,Math.ceil(shellHealth))+'/'+(jade?.heavy()?140:65)) + '   　 LINK ' + Math.floor(energy))
   text('money', '₡ ' + data.cash.toLocaleString(language === 'pl' ? 'pl-PL' : 'en-US'))
   const nearby = freeRoaming() ? encounters.status(p) : ''
@@ -8722,6 +8829,9 @@ function hud(race) {
   }
   $('race-strip').hidden = !race
   $('radar').className = race ? 'racing' : ''
+  const mini=$('mini')
+  const radarSize=race?104:90
+  if(mini.width!==radarSize)mini.width=mini.height=radarSize
   $('pace-note').hidden=!race || !ride
   if (race) {
     if(ride){
@@ -8741,13 +8851,14 @@ function hud(race) {
         ' m',
     )
     $('race-strip').style.setProperty('--progress', ((job.index - 1) / (job.course.length - 1)) * 100 + '%')
-    raceMap($('mini'), atlas, job, p, yaw, race.ghosts)
-  } else map($('mini'))
+    raceMap(mini, atlas, job, p, yaw, race.ghosts,playerPulse())
+  } else map(mini)
 }
 let photo=null
 const filters=['none','grayscale(1) contrast(1.12)','sepia(.46) saturate(.8)','hue-rotate(160deg) saturate(.7)']
 function startPhoto(){
   if(boot||film||scan||match||railTrip||cupSession||photo)return
+  silencePolice()
   keys.clear()
   guide.discover('photo',false)
   const actor=!ride&&!host.machine&&!host.fall?host.g:null
@@ -8765,7 +8876,7 @@ function photoFrame(dt){
   alternateView.update(cam)
   const p = player()
   if (!inside) {
-    cull(p,vista,0,level(p)+jump,cam)
+    cull(p,vista,dt,level(p)+jump,cam,p,weatherAt(p).haze,weather.read(0).flakes)
     streamCrowd(p,host,job?.rider,60,alternateView)
     localProps(p,time,outageAt,0,alternateView)
     airService.draw(time,p,!!shutdown,0,alternateView)
@@ -8777,6 +8888,12 @@ function photoFrame(dt){
 }
 function photoKey(code){
   const {cam,actor,arms}=photo
+  const zoomStep=Number(code==='Equal'||code==='NumpadAdd')-Number(code==='Minus'||code==='NumpadSubtract')
+  if(zoomStep){
+    cam.zoom=clamp(cam.zoom+zoomStep*.2,.8,4)
+    cam.updateProjectionMatrix()
+    return
+  }
   if(code==='KeyF')photo.filter=(photo.filter+1)%filters.length
   if(code==='KeyQ'||code==='KeyE')photo.light=clamp(photo.light+(code==='KeyQ'?-.1:.1),.4,2)
   if(code==='KeyP'&&actor){
@@ -9192,10 +9309,6 @@ window.addEventListener('blur', () => {
   pendingAction = null
   bufferedJump = 0
 })
-window.addEventListener('wheel', (e) => {
-  if(photo){photo.cam.zoom=clamp(photo.cam.zoom-e.deltaY*.001,.8,4);photo.cam.updateProjectionMatrix();return}
-  if (!shutdown && !caves.active && !railTrip && !bus.active() && !film && !match && !boot && !panel.open && !scan) zoom = clamp(zoom + e.deltaY * 0.001, 0.55, 1.55)
-})
 buildRail()
 buildCrossings()
 function nearVolume(o,range=32){
@@ -9227,13 +9340,17 @@ function mixStreet(){
     }
     Object.assign(soundScene,{traffic,pass,rail})
   }
-  soundScene.rain=rain.visible?rainfall:0
+  const conditions=weatherAt(p)
+  soundScene.rain=inside?0:conditions.rain
+  soundScene.wind=inside?0:conditions.wind
   soundScene.inside=!!inside
   soundScene.cinematic=!!film
   soundScene.dialogue=!$('comms').hidden
   soundScene.puzzle=radioQuest.performing()
   const preview=panel.open && ['settings','tuner'].includes(panel.className)
   const paused=((panel.open || boot) && !preview) || !!film || soundScene.puzzle
+  if(sirenCar && (panel.open || boot || film || soundScene.puzzle || photo || railTrip || bus.active()))
+    silencePolice()
   music.tick(ride,hunter.active()?30:heat,paused,soundScene)
   onAir()
 }

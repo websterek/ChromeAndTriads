@@ -71,6 +71,7 @@ export function mixer(ctx,settings) {
     osc.connect(envelope(pan(effects,side),at,duration,volume,attack))
     osc.start(at)
     osc.stop(at+duration+.01)
+    return osc
   }
   function burst(hz,duration,volume,end=hz,delay=0,side=0,q=.8,attack=.003){
     if(volume<=0)return
@@ -127,7 +128,7 @@ export function mixer(ctx,settings) {
     update(street.gain,paused?0:ambient*(scene.inside?.12:1),.25)
     update(rumble.gain,.21+.17*clamp((scene.traffic||0)/5),.7)
     update(rain.gain,.082*wet,.9)
-    update(wind.gain,.025+.31*clamp(speed/40)+(flight?.1:0),.28)
+    update(wind.gain,.025+.31*clamp(speed/40)+(flight?.1:0)+(scene.wind||0)*.15,.28)
     update(wind.frequency,430+Math.min(1300,speed*18),.22)
     const rail=scene.rail||0
     update(train.gain,rail*.62,.28)

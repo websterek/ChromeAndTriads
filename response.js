@@ -134,7 +134,7 @@ function steer(o, target, now, car) {
   const width = car ? 1.72 : 1.04
   if (now >= o.replan) {
     o.replan = now + (car ? 0.36 : 0.52)
-    const jam = car ? o.wait > 1 && dist(o, target) > 9 : o.blocked
+    const jam = car ? o.wait > .42 && dist(o, target) > 9 : o.blocked
     const obstacles = jam
       ? cars.filter((c) => c !== o && c !== target && dist(c, o) < 13 && dist(c, o) > 2.5)
       : []
@@ -146,7 +146,7 @@ function steer(o, target, now, car) {
             target,
             true,
             obstacles.length ? (q) => obstacles.some((c) => dist(c, q) < 3.3) : null,
-            1600,
+            jam ? 3200 : 1600,
           )
   }
   while (o.route.length && dist(o, o.route[0]) < (car ? 2.7 : 1.5)) o.route.shift()
@@ -180,7 +180,7 @@ function planCar(c, target, now, stars) {
   const speed = v ? v.length() : 0
   c.limit = Math.max(
     0,
-    Math.min(c.heavy ? 18 : 16 + stars * 2, (d - (v ? 6 : 5)) * 1.65 + Math.min(speed, 14)),
+    Math.min(c.heavy ? 20 : 21 + stars * 2, (d - (v ? 6 : 5)) * 1.65 + Math.min(speed, 14)),
   )
   if (c.route.length > 1) c.limit = Math.min(c.limit, 7 + dist(c, c.route[0]))
   for (const group of [cars, bots, props])
@@ -227,6 +227,8 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
   // Include regular patrol traffic, but never the stationary precinct display car.
   const units = cars.filter(c=>c.type==='Patrol' && c.step)
   const active = []
+  const attended = new WeakSet()
+  let incidentUnit = null
   // Count simulation seconds independently for each escalation. Starting a
   // new tier late in a pursuit still gives its crew time to mobilize.
   const elapsed = [0,0,0,0,0,0]
@@ -237,12 +239,15 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
   let nextCall = 0,
     nextStomp = 0
   function standDown(c) {
-    c.responding = false
+    c.priority = c.responding = false
     c.rejoining = true
     c.nextMerge = 0
     c.route = null
     c.block=null
-    active.splice(active.indexOf(c), 1)
+    if(c===incidentUnit){
+      incidentUnit=null
+      c.incident=null
+    }else active.splice(active.indexOf(c), 1)
   }
   function disable(m) {
     m.active = m.g.visible = m.warning.visible = m.core.visible = false
@@ -251,8 +256,22 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
   function reset() {
     for (const m of mechs) disable(m)
     for (const c of [...active]) standDown(c)
+    if(incidentUnit)standDown(incidentUnit)
     elapsed.fill(0)
     nextCall = nextStomp = 0
+  }
+  function availableUnits(){
+    return units.filter(c =>
+      !c.taken && !c.towed && !c.visit && !c.burning && !c.unloading && !c.dropping &&
+      !c.pass && !c.responding && !c.officer && c.damage < .88 && c.deck === undefined && c.rigid.isActive()
+    )
+  }
+  function send(c,slot){
+    // Keep the existing transform and velocity while changing the destination.
+    Object.assign(c,{
+      step:0, responding:true, priority:true, rejoining:false,
+      path:null, node:null, hold:null, route:[], slot, wait:0, stopped:0, replan:0,
+    })
   }
   function dispatch(p, stars, now) {
     const count = !stars ? 0 : ready(5,20) ? 3 : ready(3,9) ? 2 : ready(1,4) ? 1 : 0
@@ -269,39 +288,44 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
     if (active.length >= count || now < nextCall) return
     nextCall = now + 4
     const slot = [0, 1, 2].find((i) => !active.some((c) => c.slot === i))
-    const candidates = units.filter(
-      (c) =>
-        !c.taken &&
-        !c.towed &&
-        !c.visit && !c.burning && !c.unloading && !c.dropping &&
-        !c.pass &&
-        !c.responding &&
-        c.damage < 0.88 &&
-        c.deck === undefined &&
-        c.rigid.isActive(),
-    )
+    const candidates=availableUnits()
     candidates.sort(
       (a, b) =>
         Number(!!b.heavy === (slot === 2)) - Number(!!a.heavy === (slot === 2)) || dist(a, p) - dist(b, p),
     )
-    for (const c of candidates) {
-      // Change the destination only. Keep the existing transform and velocity.
-      Object.assign(c, {
-        step: 0,
-        responding: true,
-        rejoining: false,
-        path: null,
-        node: null,
-        hold: null,
-        route: [],
-        slot,
-        wait: 0,
-        stopped: 0,
-        replan: 0,
-      })
-      active.push(c)
-      break
+    if(!candidates.length)return
+    send(candidates[0],slot)
+    active.push(candidates[0])
+  }
+  function assistIncidents(now, stars, viewer, calls){
+    if(incidentUnit){
+      const car=incidentUnit, incident=car.incident
+      if(stars || car.taken || car.towed || car.burning || car.damage>=.88 ||
+         incident.call.done || now>=incident.until){
+        standDown(car)
+        return
+      }
+      if(!incident.arrived && dist(car,incident.call)<11 && car.rigid.getLinearVelocity().length()<1.6){
+        incident.arrived=true
+        incident.until=now+7
+      }
+      car.priority=!incident.arrived && !(car.jammed>now)
+      if(incident.arrived)car.limit=0
+      else planCar(car,incident.call,now,1)
+      return
     }
+    if(stars)return
+    const call=[...calls].find(c=>!c.done && !attended.has(c) &&
+      (c.kind==='road'||c.kind==='fire'||c.kind==='medical') &&
+      c.age>=Math.max(3,c.delay) && dist(c,viewer)<65)
+    if(!call)return
+    const car=availableUnits().filter(c=>dist(c,call)<105).sort((a,b)=>dist(a,call)-dist(b,call))[0]
+    if(!car)return
+    attended.add(call)
+    send(car,null)
+    car.incident={call,arrived:false,until:now+35}
+    incidentUnit=car
+    planCar(car,call,now,1)
   }
   function deploy(m, target, now) {
     for (let i = 0; i < 24; i++) {
@@ -329,11 +353,13 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
       return
     }
   }
-  function tick(dt, now, stars, p, target, jump) {
+  function tick(dt, now, stars, p, target, jump, calls=[], viewer=p) {
     mobilize(dt,stars)
     const ground=level(p)<1.3
     dispatch(p, ground ? stars : 0, now)
+    assistIncidents(now,stars,viewer,calls)
     for (const c of active) {
+      c.priority=!c.unloading && !(c.jammed>now)
       if(c.slot===1&&target===p&&p.type&&ready(4,16)){
         if(c.block && (now>=c.block.expires||dist(p,c.block)>75)){
           c.block=null
@@ -350,6 +376,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
           if(!c.unloading&&!(c.jammed>now)&&d<10)c.limit=Math.min(6,(d-1.6)*1.4)
         }else{
           point.ready=true
+          c.priority=false
           const v=c.rigid.getLinearVelocity()
           if(v.length()<1.25){c.fx=point.dx;c.fz=point.dz}
           c.limit=0
@@ -357,7 +384,10 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
         continue
       }
       planCar(c,target,now,stars)
-      if(stars===1 && c.officer && dist(c,p)<32)c.limit=0
+      if(stars===1 && c.officer && dist(c,p)<32){
+        c.limit=0
+      }
+      if(c.officer && c.limit<.25)c.priority=false
     }
     for (const m of mechs) {
       if (!ground || !ready(4+m.index,m.index ? 25 : 16)) {
@@ -463,5 +493,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
     }
     return false
   }
-  return { fleet, active, mechs, tick, reset, jam, hit, ready }
+  return { fleet, active, mechs, tick, reset, jam, hit, ready,
+    get onSignal(){return units.filter(c=>c.priority && !c.taken)},
+    get incidentUnit(){return incidentUnit} }
 }

@@ -122,6 +122,11 @@ aside {
   color: #def;
   letter-spacing: 2px;
 }
+#weather-status {
+  margin-top: 3px;
+  color: #a7c7d6;
+  font: 11px/1.35 var(--pixel-type);
+}
 .balance {
   position: relative;
   width: fit-content;
@@ -141,11 +146,10 @@ aside {
 }
 #mini {
   width: 184px;
+  image-rendering: pixelated;
   border-radius: 0;
-  border: 2px solid #6cdefa99;
-  box-shadow:
-    0 0 0 6px #03092180,
-    0 2px 20px #000b;
+  border: 2px solid #426779;
+  box-shadow: 0 0 0 4px #0b1828, 4px 4px 0 4px #050b18;
 }
 #district {
   margin-top: 16px;
@@ -237,6 +241,57 @@ dialog {
 dialog::backdrop {
   background: #020514a8;
   backdrop-filter: blur(4px);
+}
+#game-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-linear-gradient(#071226 0 6px, #10233a 6px 8px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #panel[data-menu-motion="on"] {
+    opacity: 0;
+    translate: 0 8px;
+    clip-path: inset(0 0 8px);
+    transition: opacity 115ms, translate 115ms steps(4, end), clip-path 115ms steps(4, end),
+      display 115ms allow-discrete, overlay 115ms allow-discrete;
+  }
+  #panel[data-menu-motion="on"][open] {
+    opacity: 1;
+    translate: 0 0;
+    clip-path: inset(0);
+    transition-duration: 155ms;
+  }
+  #panel[data-menu-motion="on"]:not([open]),
+  #panel[data-menu-motion="on"]:not([open])::backdrop {
+    pointer-events: none;
+  }
+  #panel[data-menu-motion="on"]::backdrop {
+    opacity: 0;
+    transition: opacity 115ms, display 115ms allow-discrete, overlay 115ms allow-discrete;
+  }
+  #panel[data-menu-motion="on"][open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    #panel[data-menu-motion="on"][open] {
+      opacity: 0;
+      translate: 0 8px;
+      clip-path: inset(0 0 8px);
+    }
+    #panel[data-menu-motion="on"][open]::backdrop {
+      opacity: 0;
+    }
+  }
+  #panel[data-menu-motion="on"][open] #menu-title {
+    animation: menu-heading 120ms steps(3, end) both;
+  }
+  @keyframes menu-heading {
+    from { opacity: .35; translate: -4px 0; }
+    to { opacity: 1; translate: 0 0; }
+  }
 }
 h2 {
   font-style: italic;
@@ -713,13 +768,6 @@ body > canvas {
   box-shadow:
     0 12px 54px #02061b,
     inset 0 0 0 5px #051126;
-  animation: connect 0.19s ease-out;
-}
-@keyframes connect {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
 }
 #panel.phone h2 {
   color: #eefaff;
@@ -1024,8 +1072,35 @@ body > canvas {
   margin: 0;
   text-align: center;
 }
-.atlas #city {
-  width: min(100%, 55vh);
+.city-map-canvas {
+  position: relative;
+  width: min(100%, 55vh, 432px);
+  margin: 8px auto 0;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px #426779, 0 0 0 4px #0b1828;
+}
+.city-map-canvas #city {
+  width: 100%;
+  margin: 0;
+  image-rendering: pixelated;
+}
+#map-player-pulse {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  translate: -50% -50%;
+  border: 2px solid #78ffdf;
+  opacity: .7;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #panel[data-menu-motion="on"] #map-player-pulse {
+    animation: map-player-pulse 1.05s steps(5, end) infinite;
+  }
+  @keyframes map-player-pulse {
+    from { scale: .85; opacity: .95; }
+    to { scale: 1.45; opacity: .12; }
+  }
 }
 .atlas .map-key {
   display: flex;
@@ -1035,17 +1110,30 @@ body > canvas {
   font: bold 12px var(--pixel-type);
   color: var(--a);
 }
-.map-key span:nth-child(3) {
+.map-key button {
+  margin: 0;
+  padding: 1px 5px;
+  font: inherit;
+}
+.map-key-bus {
+  color: #ffd582;
+}
+.map-key-rail {
+  color: #83b9fc;
+}
+.map-key-place {
   color: #ea7aff;
 }
-.map-key span:nth-child(4) {
-  color: #ff6baa;
-}
-.map-key span:nth-child(5) {
+.map-key-race {
   color: #ffb835;
 }
-.map-key span:nth-child(6) {
-  color: #61ffde;
+.map-bus-icon {
+  display: inline-block;
+  width: 10px;
+  height: 8px;
+  border: 2px solid currentColor;
+  border-bottom-width: 3px;
+  box-shadow: -2px 3px 0 -2px currentColor, 2px 3px 0 -2px currentColor;
 }
 #map-hint {
   padding: 8px;

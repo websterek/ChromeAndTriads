@@ -1,6 +1,20 @@
+const axes = ['x', 'y', 'z']
+
+// Exact critically damped spring step for a fixed target over this frame.
+export function springFollow(position, velocity, target, horizontal, vertical, dt) {
+  for (const axis of axes) {
+    const rate = axis === 'y' ? vertical : horizontal
+    const offset = position[axis] - target[axis]
+    const step = (velocity[axis] + rate * offset) * dt
+    const decay = Math.exp(-rate * dt)
+    position[axis] = target[axis] + (offset + step) * decay
+    velocity[axis] = (velocity[axis] - rate * step) * decay
+  }
+}
+
 // Motion is visual only. Keep the steering axes and physics clock untouched.
 export function cameraResponse() {
-  let strength = 0, age = 0, duration = .2, boost = 0
+  let strength = 0, age = 0, duration = .2
   let pushX = 0, pushY = 0, boosting = false
   const envelope = () => strength * (1 - age / duration) ** 2
 
@@ -14,16 +28,14 @@ export function cameraResponse() {
     pushY = y
   }
   function reset() {
-    strength = age = boost = pushX = pushY = 0
+    strength = age = pushX = pushY = 0
     boosting = false
   }
   function tick(dt, still, pushing) {
-    if (still) { reset(); return 1 }
+    if (still) return reset()
     if (pushing && !boosting) kick(.29, 0, -.75)
     boosting = !!pushing
-    boost += ((boosting ? 1 : 0) - boost) * (1 - Math.exp(-dt * (boosting ? 11 : 5)))
     age = Math.min(duration, age + dt)
-    return 1 + .055 * boost
   }
   function apply(camera, height) {
     const amplitude = envelope() * Math.min(height, 18) * .022

@@ -26,6 +26,16 @@ export const smallTalk = [
   'We’re taking turns looking after the garden on our roof. Tonight’s my turn.',
 ]
 
+export const refusals = {
+  busy: ['Sorry, I’m late for my shift.', 'I can’t stop right now.'],
+  rude: ['Keep walking, scraphead.', 'Do I look like a directory?'],
+}
+
+export function streetDisposition() {
+  const roll = Math.random()
+  return roll < .18 ? 'rude' : roll < .38 ? 'busy' : roll < .7 ? 'chatty' : 'helpful'
+}
+
 export const medicRange = 36
 
 // Keep the existing sidewalk positions. Reserve a worker near each workplace,

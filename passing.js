@@ -119,22 +119,26 @@ export function startPass(car, blocker, cars, people, props, poles) {
   const end = Math.ceil(along + clearance)
   const width = blocker.type ? 3.1 : car.axis === 'loop' ? 2.15 : 2.6
   for (const finish of [end, Math.min(end + 5, path.length - 5)]) {
-    for (const extra of [0, 1.15])
+    for (const extra of [0, .55, 1.15, 1.65])
       for (const sign of side > 0 ? [-1, 1] : [1, -1]) {
         const shift = sign * Math.max(1.35, width + extra + sign * side)
         if (Math.abs(shift) > 5 || (car.axis === 'loop' && Math.abs(shift) > 2.25)) continue
         const points = corridor(car, path, shift, along, finish, clearance)
         if (!points) continue
-        const unsafe = others.some((o) =>
-          points.some(
-            (q) =>
-              overlaps(q, o) ||
-              overlaps(q, o, Math.min(q.eta, 4)) ||
-              o.pass?.points.some(
-                (p, i) => i >= o.pass.index && Math.abs(p.x - q.x) < 3 && Math.abs(p.z - q.z) < 3,
-              ),
-          ),
-        )
+        const unsafe = others.some((o) => {
+          const moving = o.step && o.rigid?.getLinearVelocity().lengthSquared() > 4
+          return points.some((q) => {
+            const eta = Math.min(q.eta, 4)
+            // A car already leaving the intersection may have cleared the
+            // far end before we get there. Recheck the live gap while passing.
+            const occupied = moving
+              ? overlaps(q,o,Math.max(0,eta-.55)) || overlaps(q,o,eta) || overlaps(q,o,eta+.45)
+              : overlaps(q,o) || overlaps(q,o,eta)
+            return occupied || o.pass?.points.some(
+              (p,i)=>i>=o.pass.index && Math.abs(p.x-q.x)<3 && Math.abs(p.z-q.z)<3,
+            )
+          })
+        })
         if (unsafe) continue
         car.wait = 0
         car.pass = { dx: lane.dx, dz: lane.dz, shift, blocker, points, index: 0 }

@@ -15,7 +15,7 @@ You are Vex-9. Kael-Zero has auctioned off your chassis. Tweak recovered your Gh
 * **Space** advances dialogue. **Esc** skips the current scene.
 * **WASD** moves. On foot, the legs face the direction of travel while the upper body aims toward the cursor. The cyan tick shows your aim.
 * **Q** starts Neural-Siphon. Select a body with the arrow keys and tap **Space** as the line crosses each cyan band. **R** ejects. A direct bolt purges the exposed Core. A purge costs 20% of your Scrap and any loose trade goods.
-* **E** operates the marked objective. **Space** locks a timed pulse. **X** strikes forward and **J** uses the active hand. After reclaiming the arm, empty that hand for the repeater. **F** boards or exits a vehicle. The Core needs a compatible host to drive. The **Q** scanner shows which vehicle controls each robot can use.
+* **E** operates the marked objective. **Space** locks a timed pulse. **X** strikes forward and **J** uses the active hand. After reclaiming the arm, empty that hand for the repeater. **F** boards or exits a vehicle. Vex needs a compatible host to drive even after rebuilding his chassis. The **Q** scanner shows which vehicle controls each robot can use.
 * **L** shows the next objective, memory log and recovered parts. **P** opens Scrap-Net. Prices change with district, time, story events, outages and police activity. Use the local maintenance bay to store goods. **F1** opens the guide.
 * **F3** opens The Block. Under **Money & property**, find the loft or manage the nightclub and arcade. This menu is also available from **Tab**.
 * **M → Places & transit** lists bus stops and metro and Skyrail stations. Set a waypoint, then go there to board.
@@ -52,7 +52,7 @@ Open **dist/Neon-Syndicate.html** in a browser with WebGL 2. That file includes 
 After the prologue, Pip pauses play to point out the objective, radar, hull, link, wallet and actions. Use **Enter**, **Space** or **Next** to continue. **Esc** skips the tour. Movement also takes you directly into play.
 
 * **F1** opens the searchable field guide during free play and on the title screen. **F1** also opens the guide from regular menus. **Tab → Help & settings → Field guide** works too. Replay the tour or turn off first-use tips here. Discoveries still save with tips disabled.
-* Follow a **?** on foot. Walk up to street activities or press **E** to enter a venue. Ask a resident **Anything worth seeing nearby?** or choose **Follow a mystery lead** in the field guide to pin a nearby discovery. The lead is optional. **L** lets you track the main case again.
+* Follow a **?** on foot. Walk up to street activities or press **E** to enter a venue. Helpful residents can point out nearby discoveries. Others may chat, brush you off, or keep walking. **Follow a mystery lead** in the field guide also pins an optional discovery. **L** lets you track the main case again.
 * The guide only lists the basics and notes earned in play. The replay menu grows as you explore. Visiting a venue can reveal a group of related activities. You can try different approaches to the same street encounter and learn about hiding from patrols, fighting, jamming signals or talking to residents as you go.
 
 The sections below describe the wider game and contain spoilers.
@@ -110,7 +110,7 @@ Bring a car to the precinct. Stop near the entrance, press **E** to mark it, the
 | Clinic | Install Spring for higher second jumps. Four street cred unlocks Veil, which speeds up wanted decay. Swap owned implants at the counter. |
 | Garage | Fit Hush or Flux to a carried ranged emitter and customize the Talon’s underglow. Buy Night Cab in The Block and use **Y** to summon it. It earns an extra ₡80 per fare. |
 
-**F2** freezes the local scene for photos. Pan with **WASD**, zoom with the wheel, adjust brightness with **Q/E**, cycle filters with **F**, change pose on foot with **P**, save a PNG with **Enter**, and return with **Esc**. The camera stays orthographic.
+**F2** freezes the local scene for photos. Pan with **WASD**, zoom with **+ / −**, adjust brightness with **Q/E**, cycle filters with **F**, change pose on foot with **P**, save a PNG with **Enter**, and return with **Esc**. The camera stays orthographic.
 
 ## District routes
 
@@ -190,7 +190,7 @@ After Karaoke, follow the gold route to Pip outside the garage to start **Lost C
 | Activate shell ability or vehicle equipment                                    | G                                                       |
 | Night races, race status and withdrawal                   | T                                                       |
 | Next / previous station, skip track, tuner                 | N / comma, period, F6                                                       |
-| Zoom                                                      | Mouse wheel                                             |
+| Zoom                                                      | Hold **Z** for a wider view                             |
 | Advance a scene                                           | Click, E, Enter, or Space                               |
 | Skip dialogue or close a menu                             | Escape                                                  |
 
@@ -267,7 +267,7 @@ Every track has a matching percussion layer that fades in during pursuits. Dialo
 
 The offline build includes the original stereo masters and pursuit layers. To regenerate them, install NumPy, SciPy and FFmpeg and run `python3 sound/score.py` and `python3 sound/airplay.py`, followed by `npm run build`. Test the radio with `node sound/radio.test.js` and `node smoke.js --radio`.
 
-Footsteps follow the walking animation and change on wet streets and raised walkways. During driving, watch the rear wheels for tire slip and the cyan exhaust for boost. **Tab → Settings → Camera sway → Off** disables camera kicks, boost zoom and landing compression, and softens screen flashes. Impact sounds and the payout indicator still work. With camera sway enabled, hits, vehicle boost, landings and nearby explosions produce brief camera impulses. Recoil follows the direction of the action.
+Footsteps follow the walking animation and change on wet streets and raised walkways. During driving, watch the rear wheels for tire slip and the cyan exhaust for boost. **Tab → Settings → Camera sway → Off** disables camera kicks and driving look-ahead, and softens screen flashes. Impact sounds and the payout indicator still work. With camera sway enabled, hits, vehicle boost, landings and nearby explosions produce brief camera impulses. Recoil follows the direction of the action.
 
 ## Car chases
 
@@ -335,7 +335,7 @@ Use **Grid → Off-book work** to send a nearby Engineer to a junction. The work
 
 ## Reading the city
 
-The street camera uses the same fixed heading on foot and in vehicles. It looks ahead and zooms out at speed, with less look-ahead in reverse. **Tab → Settings → Camera sway → Off** disables the driving look-ahead and speed zoom. The Weaver’s climbing view follows the wall.
+The street camera uses the same fixed heading on foot and in vehicles. It looks ahead at speed, with less look-ahead in reverse. The zoom stays fixed while walking and driving. Hold **Z** for a wider view. **Camera motion → Reduced** disables driving look-ahead. The Weaver’s climbing view follows the wall.
 
 Hold **Z** outdoors to pull the camera back over the skyline. Leave Foundry Circle westbound for the port or head east past the metro and take the fork toward Juno Strip. The 4–6 m alleys have orange curb markers and no regular through traffic. Wider roads carry two-way traffic. Watch for bright red brake lights when drivers slow for crossings and queues. Drivers brake for you on foot, but leave enough room for them to stop. Look for double amber lines on the 12–16 m arterials. The [street plan](Kairo-Streets.png) shows where shortcuts join them. The [regional atlas](Kairo-Atlas.png) covers the original settlements. The [Outer reaches map](Kairo-Outer-Reaches.png) shows the extended network and underground links.
 
@@ -672,6 +672,8 @@ Choose **Night races → Outer Loop** on the map for a clockwise driving challen
 Story and crew progress, settings, credits, recordings, lap records, paint, upgrades, Pip's decision, caches and job totals are saved in local browser storage where available. Street damage, temporary outages, pedestrian routines, positions, vehicle damage, current shells, pursuit, traffic and active jobs reset on reload. Local file storage depends on browser settings.
 
 ## City lighting
+
+The weather changes as you play. Rain and snow reduce grip and extend braking distance. Glass Pines can get blizzards, Ember Flats gets dust storms, and low-visibility weather makes it easier to break distant police sight. Lightning can knock out a nearby grid junction until repair crews restore power. The current conditions appear below the clock.
 
 [Compare the updated streets, roofs and flight view](docs/lighting/index.html). Drag the slider or use the arrow keys to inspect both versions.
 
