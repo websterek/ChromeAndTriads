@@ -1,0 +1,15 @@
+node_modules
+dist
+
+__pycache__/
+
+# Local workspace state and release exports
+/.agents/
+/.aws/
+/.codex/
+/.cup-check.js
+/docs/queued-prompts-*.md
+/release/
+/site/
+.env
+.env.*

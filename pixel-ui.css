@@ -1,0 +1,551 @@
+@font-face {
+  font-family: "Kowloon Pixel";
+  src: url("./art/kowloon-pixel.woff2") format("woff2");
+  font-display: swap;
+}
+
+/* Pixel lettering and stepped hardware share the city's dark steel, jade and brass palette. */
+:root {
+  --pixel-type: "Kowloon Pixel", ui-monospace, monospace;
+  --ui-ink: #e5eee7;
+  --ui-muted: #a7bbb6;
+  --ui-deep: #10191d;
+  --ui-panel: #172327;
+  --ui-tile: #213137;
+  --ui-edge: #466165;
+  --ui-jade: #a2dac5;
+  --ui-gold: #e4be7e;
+  --ui-red: #ed8a75;
+  --pixel-size: 16px;
+  --screen-rim: inset 0 3px #567478, inset 3px 0 #567478,
+                  inset -3px 0 #2d4145, inset 0 -4px #0e171c;
+  --dither-edge: repeating-linear-gradient(90deg, #a2dac5bb 0 3px, transparent 3px 6px);
+  --step-corners: polygon(
+    0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0,
+    calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px,
+    calc(100% - 3px) 6px, 100% 6px,
+    100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px),
+    calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px),
+    3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px)
+  );
+}
+
+.menu-icon {
+  fill: currentColor;
+  stroke: none;
+  color: var(--a, var(--ui-jade));
+}
+
+#cover {
+  --a: var(--ui-jade);
+  background: linear-gradient(90deg, #0b1218f5, #10171dc2 34%, transparent 68%),
+    linear-gradient(0deg, #0b1218cc, transparent 28%);
+}
+#cover h1 {
+  font: normal clamp(32px, 7vw, 88px)/1.02 var(--pixel-type);
+  margin: 2.1vh 0 1.65vh;
+  transform: none;
+  letter-spacing: 0;
+  color: #e7ece0;
+  text-shadow: 4px 4px 0 #536765, 8px 8px 0 #101b20;
+}
+#cover h1 span {
+  font-size: .79em;
+  letter-spacing: 0;
+  color: var(--ui-jade);
+  text-shadow: 4px 4px 0 #376056, 8px 8px 0 #101b20;
+}
+#cover :is(.overtitle, .episode) {
+  font: normal clamp(10px, 1.25vw, 16px)/1.35 var(--pixel-type);
+  letter-spacing: .06em;
+}
+#cover .episode {color: var(--ui-gold); gap: 9px}
+#cover .episode::before {
+  width: 28px;
+  height: 8px;
+  transform: none;
+  background: repeating-linear-gradient(90deg, var(--ui-gold) 0 4px, transparent 4px 7px);
+}
+#cover nav {margin-top: 3vh}
+#cover nav button, #cover #language {
+  clip-path: var(--step-corners);
+  background: var(--ui-panel);
+  border: 0;
+  box-shadow: inset 0 2px var(--ui-edge), inset 3px 0 var(--ui-edge), inset 0 -3px var(--ui-deep);
+  color: var(--ui-ink);
+}
+#cover #begin {
+  background: var(--ui-jade);
+  color: var(--ui-deep);
+  box-shadow: inset 0 2px #c5ecdb, inset 3px 0 #c5ecdb, inset 0 -4px #72ad99;
+}
+#cover nav button:is(:hover, :focus-visible), #cover #language:is(:hover, :focus-visible) {
+  background: var(--ui-gold);
+  color: var(--ui-deep);
+  box-shadow: inset 0 2px #f4ddb6, inset 3px 0 #f4ddb6, inset 0 -4px #b99258;
+}
+#cover nav .menu-icon {width: 24px; height: 24px}
+
+:root #panel:not(.talk,.reply,.wheel) {
+  --a: var(--ui-jade);
+  --y: var(--ui-gold);
+  --nav-surface: var(--ui-panel);
+  --nav-card: var(--ui-tile);
+  --nav-border: var(--ui-edge);
+  --nav-ink: var(--ui-ink);
+  color: var(--ui-ink);
+  background:
+    var(--dither-edge) top 6px right 12px / 36px 2px no-repeat,
+    var(--ui-panel);
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--screen-rim);
+  clip-path: var(--step-corners);
+  scrollbar-color: var(--ui-edge) var(--ui-deep);
+}
+#panel::backdrop {
+  backdrop-filter: none;
+  background: #070e15c4;
+}
+:root #panel > h2, :root #panel.journal:has(.journal-grid) > h2 {
+  font: normal 24px/1.35 var(--pixel-type);
+  letter-spacing: 0;
+  text-transform: uppercase;
+  color: var(--ui-ink);
+  text-shadow: 2px 2px #0c1519;
+}
+:root #panel > h2[tabindex="-1"]:focus {outline: none}
+:root #panel :is(.chapter, .crew-status, .jade-next, .kit-info, .kit-locker, .map-details, .map-actions, article) {
+  border-radius: 0;
+}
+:root #panel .crew-status b {
+  font: normal 16px/1.35 var(--pixel-type);
+  letter-spacing: 0;
+}
+:root #panel :is(.menu-body h3,.jade-next h3,.balloon h2) {
+  font: normal 16px/1.35 var(--pixel-type);
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+:root #panel button:not(:disabled) {
+  border-radius: 0;
+}
+:root #panel:not(.cabinet,.switchboard,.wheel) :is(.choice, .return) {
+  border: 1px solid var(--ui-edge);
+  box-shadow: inset 0 -2px #111c21;
+  clip-path: var(--step-corners);
+}
+:root #panel:not(.cabinet,.switchboard,.wheel) .choice:not(:hover,:focus-visible,:disabled) {
+  background: var(--ui-tile);
+  color: var(--ui-ink);
+}
+:root #panel.crew[data-menu-depth="root"] .choice:first-of-type:not(:hover,:focus-visible) {
+  background: #29473f;
+  border-left: 4px solid var(--ui-jade);
+}
+:root #panel:not(.cabinet,.switchboard,.wheel) .choice:is(:hover,:focus-visible):not(:disabled) {
+  background: var(--ui-jade);
+  border-color: #e8f4e4;
+  color: var(--ui-deep);
+  box-shadow: inset 0 -3px #79b49e;
+}
+:root #panel .choice:not(:hover,:focus-visible,:disabled) small {color: var(--ui-muted)}
+:root #panel .choice .menu-icon {width: 23px; height: 23px}
+:root #panel .return {background: var(--ui-deep); border-left: 3px solid var(--ui-edge)}
+:root #panel :is(.choice,.return,kbd):focus-visible {
+  outline: 2px solid var(--ui-gold);
+  outline-offset: -4px;
+}
+#cover kbd, #panel kbd, #hud kbd {
+  background: var(--ui-deep);
+  border: 1px solid var(--ui-edge);
+  border-radius: 0;
+  box-shadow: inset 0 -2px #304247;
+  color: var(--ui-jade);
+}
+:root #panel.inventory .kit-columns section {
+  border-radius: 0;
+  background: var(--ui-deep);
+  border-color: var(--ui-edge);
+}
+:root #panel.inventory [data-action-slot] button {
+  clip-path: var(--step-corners);
+  border-color: var(--ui-edge);
+  background: var(--ui-tile);
+}
+:root #panel.inventory .kit-slot:not(.filled,.live,.kit-parcel) button {background: #131e22}
+:root #panel.inventory .live button {background: #3a3225; color: var(--ui-gold); border-color: #ac895c}
+:root #panel.inventory .picked button {background: #33544a; outline: 2px solid var(--ui-jade)}
+:root #panel.inventory [data-action-slot] button:is(:hover,:focus-visible) {background: #304d46}
+
+#hud {
+  --a: var(--ui-jade);
+  --y: var(--ui-gold);
+  --b: var(--ui-red);
+  color: var(--ui-ink);
+  text-shadow: 1px 2px #10171a;
+}
+#game-logo {
+  display: block;
+  font: normal clamp(12px, 1.5vw, 20px)/1.25 var(--pixel-type);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+#game-logo em {font-style: normal}
+#hud header > svg {image-rendering: pixelated; max-width: 42px}
+#hud #bars i {
+  transform: none;
+  mask: repeating-linear-gradient(90deg, black 0 8px, transparent 8px 10px);
+  background: linear-gradient(to right, currentColor var(--v), #475c61 var(--v));
+}
+#hud :is(#objective,#actions,#prompt,#message,#dash,#pace-note,#broadcast,#comms,#mentor,#hurt-report,#body-tag,#optic .optic-panel),
+#hud .hostile {
+  background-color: #121e23f5;
+  border-radius: 0;
+  clip-path: var(--step-corners);
+  box-shadow: inset 0 -2px #0c1519;
+}
+#hud #objective {background: #142126f5}
+#hud #actions {padding-left: 14px; background: #142126f5}
+#hud :is(#case,#money,#drive-speed,#mentor-title) {
+  font-family: var(--pixel-type);
+  font-weight: normal;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+#hud #case {font-size: 16px; line-height: 1.3}
+#hud #money {font-size: 16px}
+#hud #mini {
+  image-rendering: pixelated;
+  border-radius: 0;
+  clip-path: var(--step-corners);
+  border-color: var(--ui-edge);
+  box-shadow: inset 0 0 0 3px #19292f;
+}
+#hud #radar #district {letter-spacing: 1px}
+#hud #target > div {
+  font: 0/0 var(--pixel-type);
+  transform: none;
+  border: 0;
+  background-color: var(--ui-gold);
+  clip-path: polygon(43% 0,57% 0,57% 15%,72% 15%,72% 29%,86% 29%,86% 43%,100% 43%,100% 57%,86% 57%,86% 72%,72% 72%,72% 86%,57% 86%,57% 100%,43% 100%,43% 86%,29% 86%,29% 72%,15% 72%,15% 57%,0 57%,0 43%,15% 43%,15% 29%,29% 29%,29% 15%,43% 15%);
+}
+#hud #target div::before, #hud #target div::after {display:none}
+
+#cinema article, #panel .balloon, #shutdown .loss-readout {
+  border-radius: 0;
+  background: var(--ui-panel);
+  clip-path: var(--step-corners);
+}
+#cinema article::before, #panel .balloon::before {display:none}
+#cinema .portrait, #panel .portrait {border-radius: 0; shape-rendering: crispEdges}
+#cinema #speaker, #panel .balloon h2, #shutdown h2, #scanner h2 {
+  font-family: var(--pixel-type);
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: 0;
+}
+#scanner, #locks button {border-radius: 0}
+#scanner, #locks button:not(.selected) {background: var(--ui-panel)}
+#locks button.selected {background: #29473f}
+#panel canvas {image-rendering: pixelated}
+
+/* Shared menu, dialogue, and HUD text sizing. */
+#cover nav button > span > span,
+#cover #language,
+:root #panel:not(.cabinet,.switchboard) button:not(.return),
+:root #panel .return,
+:root #panel kbd,
+:root #panel .kit-slot strong,
+:root #panel .node strong,
+:root #panel .training strong,
+:root #panel .guide-books summary,
+:root #panel .journal-grid summary,
+:root #panel .dial-info b,
+#hud :is(#actions,#actions kbd,#prompt kbd,#chapter,#district,#clock,#progress,#vitals,#drive-car,#drive-mode,#drive-hint,#split,#mentor-step,#mentor button),
+#cinema :is(#take,#cinema-help),
+#scanner h2, #locks button, #respawn, #league-help {
+  font: normal var(--pixel-size)/1.3 var(--pixel-type);
+  letter-spacing: 0;
+}
+:root #panel:not(.cabinet,.switchboard) button.choice small,
+#cover nav button small,
+:root #panel :is(.kit-slot,.node) small {
+  font: 16px/1.4 var(--pixel-type);
+  letter-spacing: 0;
+}
+:root #panel :is(.menu-body p,.menu-body li,.menu-body dd) {line-height: 1.5}
+:root #panel :is(.choice,.return,.kit-slot button,.node,summary) {overflow-wrap: anywhere}
+:root #panel.phone::before {border-radius: 0}
+:root #panel :is(.kit-info,.kit-locker,.branch,.node,.chapter,.exchange,.dial-info,.guide-books details,#guide-search,.journal-grid details) {
+  border-radius: 0;
+}
+:root #panel.skills .node,
+:root #panel .guide-books details,
+:root #panel .journal-grid button.choice {
+  border-radius: 0;
+  box-shadow: inset 0 -3px #0e191d;
+}
+:root #panel :is(.choice,.return):active:not(:disabled) {
+  box-shadow: inset 0 3px #0d1b20;
+}
+:root #panel :is(.kit-slot button,.node,.guide-books details):focus-visible {
+  outline: 2px solid var(--ui-gold);
+  outline-offset: -3px;
+}
+:root #panel .guide-books details {background: var(--ui-tile); border-color: var(--ui-edge)}
+:root #panel.wheel {
+  border-radius: 0;
+  background: #17272bee;
+  clip-path: polygon(16% 0,84% 0,84% 4%,92% 4%,92% 8%,96% 8%,96% 16%,100% 16%,100% 84%,96% 84%,96% 92%,92% 92%,92% 96%,84% 96%,84% 100%,16% 100%,16% 96%,8% 96%,8% 92%,4% 92%,4% 84%,0 84%,0 16%,4% 16%,4% 8%,8% 8%,8% 4%,16% 4%);
+  box-shadow: inset 0 0 0 3px var(--ui-edge);
+}
+:root #panel.wheel button {background: var(--ui-tile); border: 1px solid var(--ui-edge)}
+:root #panel.wheel button:is(:hover,:focus-visible) {background: var(--ui-jade); color: var(--ui-deep)}
+
+#hud #mini {box-shadow: none; border: 3px solid var(--ui-edge)}
+#hud #dash {background: #142126f5; box-shadow: var(--screen-rim); padding: 12px 16px}
+#hud #drive-speed {font-size: 40px}
+#hud #drive-hint:not(:empty) {font-size: 16px; border-top: 2px dashed var(--ui-edge)}
+#hud #balance-panel {
+  background: #142126f5;
+  clip-path: var(--step-corners);
+  padding: 8px 12px;
+  border-right: 3px solid var(--ui-edge);
+}
+#hud #actions {line-height: 1.5}
+#hud #actions kbd {margin-left: 6px}
+#hud #progress {color: var(--ui-gold)}
+#hud #chapter {color: var(--ui-jade)}
+#hud #mentor, #cinema article, #shutdown .loss-readout {
+  box-shadow: var(--screen-rim);
+}
+#cinema #speaker {font-size: 24px}
+#cinema #speech {font: normal 24px/1.4 var(--pixel-type)}
+#photo-help, #league, #scanner {clip-path: var(--step-corners)}
+#photo-help {font: 16px/1.5 var(--pixel-type); border: 2px solid var(--ui-edge)}
+
+@media (max-width: 560px) {
+  #cover h1 {font-size: clamp(30px, 11vw, 60px); text-shadow: 3px 3px #536765, 6px 6px #101b20}
+  #cover .episode {font-size: 10px}
+  #cover nav button {min-height: 44px}
+  :root #panel > h2, :root #panel.journal:has(.journal-grid) > h2 {font-size: 16px}
+  #hud #game-logo {font-size: 11px}
+  #hud #case, #hud #money {font-size: 16px}
+  #hud #balance-panel {padding: 5px 7px}
+  #hud :is(#chapter,#clock,#progress,#district,#drive-hint,#actions kbd) {font-size: 12px}
+  #hud #actions {font-size: 12px}
+  #hud #drive-speed {font-size: 32px}
+  #hud #drive-hint:not(:empty) {font-size: 12px}
+  :root #panel.wheel button {font-size: 12px}
+  #cinema #speaker, #cinema #speech {font-size: 16px}
+  #cinema #cinema-help {font-size: 12px}
+  #hud #actions {padding-left: 7px}
+}
+
+#race-launch:not([hidden]) {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  align-items: center;
+  gap: 8px 14px;
+  width: min(440px, calc(100vw - 28px));
+  padding: 14px 18px;
+  background: #10191df5;
+  border-top: 3px solid var(--ui-gold);
+  box-shadow: inset 0 -3px #34464b;
+  clip-path: var(--step-corners);
+}
+#race-launch :is(strong,#race-launch-state) {
+  font: normal 20px/1.26 var(--pixel-type);
+  letter-spacing: 0;
+  color: var(--ui-gold);
+  display: block;
+}
+#race-launch small {font: 14px/1.35 var(--pixel-type);letter-spacing: 0;color: var(--ui-ink)}
+#race-launch-map {width: 100%;height: auto;image-rendering: pixelated;background:#1a282b}
+#race-launch-state {text-align: left}
+#race-launch-lamps {display: flex;justify-content: flex-end;gap:6px}
+#race-launch-lamps i {background:#37464b;transform:none;mask:none;width:16px;height:12px}
+#race-launch-lamps {background:#223137;padding:4px}
+#race-launch:is([data-beat="3"],[data-beat="2"],[data-beat="1"]) #race-launch-lamps i:first-child,
+#race-launch:is([data-beat="2"],[data-beat="1"]) #race-launch-lamps i:nth-child(2),
+#race-launch[data-beat="1"] #race-launch-lamps i:nth-child(3) {background:#e4a86d}
+#race-launch[data-go="true"] {border-color:var(--ui-jade)}
+#race-launch[data-go="true"] #race-launch-state {color:var(--ui-jade)}
+#race-launch[data-go="true"] #race-launch-lamps i {background:var(--ui-jade)}
+#race-launch-rules {grid-column:1/-1}
+#pursuit-hud:not([hidden]) {
+  position:absolute;left:50%;bottom:16%;transform:translateX(-50%);
+  width:max-content;max-width:90vw;padding:8px 14px;
+  background:#10191df5;border-left:3px solid var(--ui-gold);
+  clip-path:var(--step-corners);
+}
+#pursuit-hud strong {font: normal 14px/1.3 var(--pixel-type)}
+#pursuit-layers {letter-spacing:.15em;color:var(--ui-jade)}
+#pursuit-hint {font: 600 12px/1.3 var(--pixel-type);letter-spacing:0}
+@media (max-width: 700px) {
+  #race-launch:not([hidden]) {top: 29%;grid-template-columns: minmax(0, 1fr) 95px;width:min(330px,90vw);padding:10px 12px}
+  #race-launch :is(strong,#race-launch-state) {font-size:16px}
+}
+@media (prefers-reduced-motion: no-preference) {
+  #race-launch:not([hidden]) #race-launch-map {
+    animation: race-route-reveal .68s steps(12,end) both;
+  }
+}
+@keyframes race-route-reveal {
+  from {clip-path:inset(0 100% 0 0)}
+  to {clip-path:inset(0)}
+}
+#job-handoff:not([hidden]) {
+  position:absolute;
+  top:12%;
+  left:50%;
+  transform:translateX(-50%);
+  display:flex;
+  align-items:center;
+  gap:11px;
+  width:min(440px,calc(100vw - 28px));
+  padding:12px 15px;
+  clip-path:var(--step-corners);
+  background:#10191df5;
+  border-left:3px solid var(--ui-jade);
+}
+#job-handoff .menu-icon {width:28px;height:28px}
+#job-handoff strong {display:block;letter-spacing:0;font:16px/1.25 var(--pixel-type)}
+#job-handoff small {letter-spacing:0;color:var(--ui-ink);font:500 13px/1.35 var(--pixel-type)}
+@media (max-width: 700px) {
+  #job-handoff:not([hidden]) {top:29%;width:min(330px,90vw)}
+}
+#cinema[data-briefing="true"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 70px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background:
+    linear-gradient(var(--ui-gold),var(--ui-gold)) left top / 12px 2px,
+    linear-gradient(var(--ui-gold),var(--ui-gold)) left top / 2px 12px,
+    linear-gradient(var(--ui-gold),var(--ui-gold)) right top / 12px 2px,
+    linear-gradient(var(--ui-gold),var(--ui-gold)) right top / 2px 12px,
+    linear-gradient(var(--ui-gold),var(--ui-gold)) left bottom / 12px 2px,
+    linear-gradient(var(--ui-gold),var(--ui-gold)) left bottom / 2px 12px,
+    linear-gradient(var(--ui-gold),var(--ui-gold)) right bottom / 12px 2px,
+    linear-gradient(var(--ui-gold),var(--ui-gold)) right bottom / 2px 12px;
+  background-repeat:no-repeat;
+}
+
+/* Native controls otherwise use the browser's UI font. Disable synthetic
+   bold and italic so the original square glyph outlines stay intact. */
+body {
+  font: normal 16px/1.4 var(--pixel-type);
+  font-synthesis: none;
+}
+button, input, select, textarea {font-family: var(--pixel-type)}
+:root #panel:not(.cabinet,.switchboard) .menu-body,
+:root #panel .balloon .menu-body {font: normal 16px/1.5 var(--pixel-type)}
+:root #panel .balloon,
+#cinema article,
+#coach-talk {
+  background: #101e23;
+  border: 0;
+  border-left: 4px solid var(--voice,var(--ui-jade));
+  box-shadow: var(--screen-rim);
+  clip-path: var(--step-corners);
+}
+#cinema :is(#take,#cinema-help) {font-size: 16px}
+#cinema #speech {max-height: 32vh}
+#panel:is(.talk,.reply) > button,
+:root #panel:is(.cabinet,.switchboard) button,
+#hud :is(#mentor button,#locks button),
+#respawn {clip-path: var(--step-corners)}
+:root #panel.cabinet[open] {
+  border: 0;
+  padding: 8px;
+  background: #172327;
+  box-shadow: var(--screen-rim);
+}
+:root #panel.cabinet canvas {outline: 2px solid #0a1519; outline-offset: -2px}
+:root #panel.cabinet button.return {font-size: 16px; margin-top: 6px}
+:root #panel :is(.exchange,.kit-info,.kit-locker,.branch,.node,.chapter,.dial-info,#guide-search,.guide-books details) {
+  clip-path: var(--step-corners);
+}
+#hud :is(#unlock,#scanner,#race-strip,#split,#inbox,#vitals,#loadout,.remark),
+#coach-sign,#photo-help,#league :is(b,span),
+#shutdown .impact-strip {
+  clip-path: var(--step-corners);
+}
+#hud :is(#task,#prompt,#message,#broadcast,#comms,#mentor-body,#unlock) {
+  font: normal 16px/1.4 var(--pixel-type);
+  letter-spacing: 0;
+}
+#hud .remark::after {
+  border: 0;
+  bottom: -5px;
+  width: 10px;
+  height: 6px;
+  background: var(--ui-jade);
+  clip-path: polygon(0 0,100% 0,100% 34%,80% 34%,80% 67%,60% 67%,60% 100%,40% 100%,40% 67%,20% 67%,20% 34%,0 34%);
+}
+#hud .remark {overflow: visible; clip-path: none; box-shadow: inset 0 -2px #0e171c}
+#hud .remark.alarm::after {background: var(--ui-red)}
+#hud #curiosity {clip-path: var(--step-corners); box-shadow: inset 0 -2px #0e171c}
+#split:not([hidden]) {transform: translateX(-50%)}
+#respawn {box-shadow: inset 0 -4px #16788c}
+#shutdown .loss-readout {padding: 20px; box-shadow: var(--screen-rim)}
+#coach-talk p {font: 24px/1.4 var(--pixel-type); margin: 6px 0}
+#coach-sign {box-shadow: var(--screen-rim)}
+.optic-ring {
+  width: 76px;
+  height: 76px;
+  border: 0;
+  box-shadow: none;
+  background:
+    linear-gradient(#c9fcf2aa,#c9fcf2aa) top / 36px 2px no-repeat,
+    linear-gradient(#c9fcf2aa,#c9fcf2aa) bottom / 36px 2px no-repeat,
+    linear-gradient(#c9fcf2aa,#c9fcf2aa) left / 2px 36px no-repeat,
+    linear-gradient(#c9fcf2aa,#c9fcf2aa) right / 2px 36px no-repeat;
+}
+@media (max-width: 760px), (max-height: 620px) {
+  #cinema :is(#speech,#cinema-help), #coach-talk p {font-size: 16px}
+  #cinema #speech {max-height: 31vh}
+  #shutdown .loss-readout {padding: 12px}
+}
+@media (max-width: 480px) {
+  :root #panel :is(.kit-slot,.node) small,
+  #cover nav button small {font-size: 12px}
+  #hud :is(#prompt,#message,#broadcast,#comms) {font-size: 12px}
+}
+
+.rival-status:not(:empty) {
+  position: fixed;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  pointer-events: none;
+  color: var(--ui-jade);
+  background: var(--ui-deep);
+  border-left: 3px solid var(--ui-jade);
+  clip-path: var(--step-corners);
+}
+
+:is(#panel, #speech, .balloon .menu-body) {
+  scrollbar-color: var(--ui-edge) var(--ui-deep);
+}
+@supports selector(::-webkit-scrollbar) {
+  :is(#panel, #speech, .balloon .menu-body) {scrollbar-color: auto}
+  :is(#panel, #speech, .balloon .menu-body)::-webkit-scrollbar {width: 8px; height: 8px}
+  :is(#panel, #speech, .balloon .menu-body)::-webkit-scrollbar-track {background: var(--ui-deep)}
+  :is(#panel, #speech, .balloon .menu-body)::-webkit-scrollbar-thumb {
+    background: var(--ui-edge);
+    border-right: 2px solid #253a40;
+  }
+}

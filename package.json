@@ -1,0 +1,19 @@
+{
+  "name": "neon-syndicate",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node standalone.js",
+    "preview": "vite preview",
+    "test": "node smoke.js && node smoke.js --interiors && node smoke.js --handling && node smoke.js --response && node smoke.js --shutdown && node smoke.js --damage && node smoke.js --traffic && node smoke.js --infrastructure && node smoke.js --transit && node smoke.js --clinics && node smoke.js --frontier && node smoke.js --vertical && node smoke.js --platforms && node smoke.js --yard && node smoke.js --flight && node smoke.js --feel && node smoke.js --chases && node smoke.js --fights && node smoke.js --shops && node smoke.js --gear && node smoke.js --inventory && node smoke.js --armory && node smoke.js --detours && node smoke.js --junction && node smoke.js --awareness && node smoke.js --drivers && node smoke.js --life && node smoke.js --emergencies && node smoke.js --events && node smoke.js --line && node smoke.js --cup && node smoke.js --race-intro && node smoke.js --vehicle-races && node smoke.js --games && node smoke.js --tumble && node smoke.js --objects && node smoke.js --links && node smoke.js --occlusion && node smoke.js --shells && node smoke.js --climb && node smoke.js --ui && node smoke.js --survey && node smoke.js --survey-resume && node smoke.js --journal && node smoke.js --aim && node smoke.js --city && node smoke.js --payroll && node smoke.js --camera && node smoke.js --districts && node smoke.js --reactions && node smoke.js --journeys && node smoke.js --contacts && node smoke.js --body && node smoke.js --block && node smoke.js --guide && node smoke.js --field && node smoke.js --landings && node smoke.js --harness && node smoke.js --combat-gear && node smoke.js --zero-day && node smoke.js --radio && node smoke.js --ownership && node smoke.js --new-game && node smoke.js --mechanics && node smoke.js --factions && node sound/radio.test.js"
+  },
+  "dependencies": {
+    "planck": "^1.4.2",
+    "three": "0.177.0"
+  },
+  "devDependencies": {
+    "rollup": "4.63.5",
+    "vite": "7.3.7"
+  }
+}

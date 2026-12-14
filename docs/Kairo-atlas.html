@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kairo • District atlas</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1210px;padding:4vw;background:#091320;color:#ecf5ff;font:16px/1.5 system-ui}h1,h2,h3,p{margin:0 0 .7em}h1{font-size:clamp(36px,5vw,62px);letter-spacing:-.05em;line-height:1.04}h2{font-size:26px}header{border-top:3px solid #6be6de;padding:20px 0}small,b{color:#7ef0e6}small{display:block;letter-spacing:.13em;text-transform:uppercase;font-weight:bold;margin:0 0 10px}p{color:#ccd9e9;max-width:77ch}section{margin-bottom:28px}button,input,a{font:inherit;color:inherit}button,input{padding:9px 14px;border:1px solid #475b78;border-radius:6px;background:#11243a}button{cursor:pointer}button:hover,button[aria-pressed=true]{color:#091320;background:#ffcd72}button:focus-visible,input:focus-visible{outline:3px solid #fff}nav,.bar{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}article,aside{background:#122236;border:1px solid #31445b;border-radius:10px;padding:20px}article p:last-child{border-top:1px solid #3a526e;padding-top:12px;margin:0}#list,.layout,.paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.layout{grid-template-columns:1.2fr 1fr}.diagram{position:relative;min-height:320px;border-radius:10px;background:radial-gradient(ellipse at center,#1d4653,transparent 70%),repeating-linear-gradient(90deg,#1d3143 0 1px,transparent 1px 5%),repeating-linear-gradient(#1d3143 0 1px,transparent 1px 8%),#0e2032}.diagram svg{width:100%;height:100%;position:absolute}.diagram button{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-size:clamp(12px,1.3vw,16px);font-weight:bold;padding:7px 9px}#paths{margin:22px 0}#paths article{border-top:2px solid #f7bd60}strong{color:#ffcd72}summary{cursor:pointer;font-weight:bold;font-size:21px;padding:14px 0}#query{min-width:0;flex:1}#count{align-self:center;color:#9be5db}a{color:#81ece3}#list article{overflow-wrap:anywhere}#district p{margin-bottom:10px}@media(max-width:820px){#list,.layout,.paths{grid-template-columns:1fr}.diagram{min-height:300px}}@media print{body{background:white;color:black}p,small,b,strong{color:black}article,aside{background:white;break-inside:avoid}.diagram,nav,.bar{display:none}}
+@media(max-width:500px){#local button{padding:6px 5px}#local button[data-stop="2"]{top:29%!important}}
+</style>
+<header><small>Neon Syndicate　 /　 World design　 /　 48 location types</small><h1>Kairo after midnight</h1>
+<p>Choose a district to see how its streets, people and equipment connect. Open M or L → District routes in the game to track a playable stop for every entry. The connection diagram and proposed scenes show the broader world plan. The Foundry walkthrough below describes the playable <strong>Clocked Out</strong> mission.</p></header>
+<section class="layout">
+<div class="diagram" id="map" aria-label="District connections. North is up.">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="#77b5c5" stroke-width=".6"><path d="M15 49L43 12L79 21L85 55L65 76L39 89Z M15 49L46 49L43 12 M46 49L79 21 M46 49L85 55 M46 49L65 76 M46 49L39 89"/><path stroke="#f4bd6b" stroke-dasharray="2 2" d="M15 49Q30 66 65 76 M43 12Q65 39 85 55"/></svg>
+</div>
+<aside id="district" aria-live="polite"></aside>
+</section>
+<details open><summary>Playable district　 /　 Foundry Circle</summary>
+<p>Open <b>Tab → Side missions → Clocked Out</b>. Sixty people left Metro without wages. The payroll file shows Vale signed for the money. Recover the file before deciding who gets to hear the recording.</p>
+<p>The roundabout divides the westbound route to Mika’s diner from the eastbound walk to Metro. The public lot sits east of the garage. Engineers check the junction south of the garage, drivers wait for a gap to merge, and pedestrians cross between work and home. Follow the gold marker for the approach you choose.</p>
+<div class="layout" id="local">
+<div class="diagram">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" aria-hidden="true">
+<g stroke="#385271" stroke-width="5"><path d="M0 39H30M54 39H100M42 0V27M42 51V100M66 0V100M10 19H92M12 61H94M12 83H94"/><ellipse cx="42" cy="39" rx="12" ry="12"/></g>
+<g stroke="#8ca7c4" stroke-dasharray="2 2" stroke-width=".45"><path d="M0 39H30M54 39H100M42 0V27M42 51V100M66 0V100M10 19H92M12 61H94M12 83H94"/></g>
+<path id="trail" stroke="#ffe59e" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 1"/>
+</svg>
+<button style="left:14%;top:19%" data-stop="4">Ramen</button>
+<button style="left:35%;top:23%" data-stop="2">Wire Dogs</button>
+<button style="left:66%;top:19%" data-stop="0">Metro</button>
+<button style="left:84%;top:52%" data-stop="3">P • Flights</button>
+<button style="left:52%;top:76%" data-stop="5">Garage</button>
+<button style="left:64%;top:92%" data-stop="1">Junction</button>
+</div>
+<aside aria-live="polite"><small>Foundry　 /　 Local schematic</small><h2 id="stopTitle"></h2><p id="stopText"></p><p>Select a landmark to highlight its connection to the garage. Use the in-game gold marker for street directions.</p></aside>
+</div>
+<div id="paths" class="paths">
+<article><small>01　 Stealth • Metro</small><h3>Shift change</h3><p>Approach the Metro entrance on foot with no wanted stars. The time clock runs red for eight seconds and cyan for four. Press E during cyan. Miss it and the cycle repeats.</p></article>
+<article><small>02　 Hacking • Power infrastructure</small><h3>Power bypass</h3><p>Go to the Foundry junction and press E. Click tiles to flip a cross, use Z to undo and clear three boards. The payroll puzzle can be completed while the rest of the block keeps working.</p></article>
+<article><small>03　 Combat • Gang territory</small><h3>Wire Dogs</h3><p>Walk to the northwest edge of Foundry Circle. Press E to challenge the two collectors. Watch their windups, dodge with Space and use X. Leaving the block ends the fight. Return to retry.</p></article>
+<article><small>04　 Vehicle traversal • City parking</small><h3>Air pickup</h3><p>At a public lot, use F to board and V to lift off. Fly above Metro and press E within six metres of the marker at least three metres up. Land on clear ground before walking back.</p></article>
+</div>
+<p><strong>All routes meet at the garage.</strong> Return on foot and press E outside. Paying the workers quietly earns ₡750 and 1 REP. Publishing the recording earns ₡400 and 3 REP. Review the outcome in L → Completed cases. Before recovery, use L to switch approaches. After recovery, the journal restores the garage marker.</p>
+</details>
+<hr style="border:1px solid #30445e;margin:32px 0">
+<h2>Location catalog</h2><p>The first line under each title names the playable stop and objective. The remaining text describes the wider design and proposed scene. Use the ring road for travel between neighboring regions and the central routes for a return to Foundry. Dashed links show proposed coastal and mountain shortcuts.</p>
+<nav id="filters"></nav>
+<div class="bar"><input id="query" type="search" aria-label="Search locations" placeholder="Search locations, props or activities"><span id="count"></span></div>
+<div id="list"></div>
+<script>
+const regions=[
+['Foundry',46,49,'Kairo’s starting district links the garage, Metro and Mika’s counter. Skyrail connects to the nightlife district.','Follow commuters through the concourse.','Face the collectors at the circle.','Use the junction puzzle to recover the payroll.','Take the Swift or Atlas from the marked public lot.'],
+['Halo Ward',79,21,'The north express reaches Glass Pines. The eastern ramp descends to Ember Flats.','Take a service lift with the cleaning crew.','Meet a rival team on the exchange bridge.','Rebuild a missing entry at the lab terminal.','Ride a taxi to the public terminal, then enter the test circuit.'],
+['Glass Pines',43,12,'The forest road forks toward Kite Anchorage and Halo Ward. Rootwell connects to Mirror Fen below the ridge.','Walk with the keeper through the lantern courtyards.','Protect the survey team at a narrow cave mouth.','Align the tower relays and decode the telescope labels.','Trade the cliff road for a glider descent to the valley.'],
+['Ember Flats',85,55,'The industrial road links Kiln Bazaar to the salt mine. Freight leaves for the night market by the southern interchange.','Follow the second shift along the upper catwalk.','Hold a loading floor until the workers leave.','Redirect power at the turbine console.','Clear a quarry ramp with a dozer or race the convoy.'],
+['Moss Delta',39,89,'Delta Crown joins the orchard road to the ferry terminal. Tide Vault and Orchid Sink form a second underground crossing.','Track a guide through the reeds.','Defend the packing shed while pickers evacuate.','Restore the pump cycle to open a service passage.','Drive a tractor to the slipway and transfer to a skiff.'],
+['Ion Coast',15,49,'Last Light overlooks the western port. A cliff road turns north to Kite Anchorage. A proposed ferry runs to the night market.','Take the guide’s trail behind the harbor.','Protect a salvage team on the rig.','Compare sonar returns with the keeper’s buoy display.','Pilot a launch between cranes or land on a remote beach.'],
+['Night market',65,76,'The entertainment strip connects the arena, gaming rooms and loading courts. Rail runs to Foundry and the ring road reaches Moss Delta.','Meet the informant between sets.','Challenge the collectors in the loading court.','Repair the stage controls for a backstage introduction.','Enter the pit lane through the delivery street.']
+]
+const entries=[
+  [
+    0,
+    "Cities & Metropolises",
+    "Dense urban cores acting as primary quest hubs, retail centers, and high-traffic vehicle/pedestrian sandboxes.",
+    "Station clerks trade shifts as the last train pulls in. The platform clock and the public lot give Vale two ways to recover the same file.",
+    "Union Square",
+    "Match the lost commuter passes"
+  ],
+  [
+    2,
+    "Villages & Historic Old Towns",
+    "Tight, walkable clusters of narrow alleys and older architecture; ideal for foot chases, local gossip/fixer clues, and quiet safehouses.",
+    "A postwoman knows the gate through the bakery yard. Follow her through the lane or meet the departing bus at the village square.",
+    "Postman’s Row",
+    "Meet the postwoman between patrols"
+  ],
+  [
+    1,
+    "Buildings & Megabuildings",
+    "Multi-story vertical interiors housing apartments, vendors, and gang territory; supports elevator traversal, rooftop parkour, and floor-by-floor clearing.",
+    "Cleaners wheel linen past the lower lifts. Ride a service platform up the atrium while the lobby crowd holds the ground floor.",
+    "Cloud Ten",
+    "Collect the lift manifest from above"
+  ],
+  [
+    3,
+    "Slums, Shantytowns & Trailer Parks",
+    "High-density, improvised housing with tight sightlines; hubs for black-market deals, hiding from police patrols, and low-tier fixer gigs.",
+    "Vendors fold stalls into the alley when patrol cars arrive. Follow the lanterns to a mechanic who trades in borrowed parts.",
+    "Tin Roof Alley",
+    "Meet the parts broker unseen"
+  ],
+  [
+    1,
+    "Gated Luxury Suburbs",
+    "High-security residential zones with private guards and cameras; prime targets for stealth burglaries, car thefts, and VIP kidnappings.",
+    "Guests queue at a hilltop gate while gardeners take a footpath between terraces. A valet will exchange an invitation for a favor.",
+    "Pearl Gardens",
+    "Recover the valet’s guest list"
+  ],
+  [
+    1,
+    "Financial Districts",
+    "Skyscraper clusters housing corporate HQs; features high-payout data heists, stock-market manipulation missions, and vertical sniper/glider vantage points.",
+    "A courier crosses the bridge between the exchange and the archive. Catch the lift to the data floor or follow the courier to a street taxi.",
+    "Meridian Exchange",
+    "Copy the dividend ledger • ₡800"
+  ],
+  [
+    6,
+    "Red-Light Districts & Nightlife Hubs",
+    "Neon-lit entertainment zones with bars, clubs, and adult venues; hubs for minigames (darts, pool), informant meetups, and street brawls.",
+    "A band changes sets at midnight. The bassist shares a booth with an informant while a rival crew crowds the pool table.",
+    "Blue Hour Club",
+    "Match the backstage passes"
+  ],
+  [
+    6,
+    "Chinatowns & Cultural Enclaves",
+    "Distinct architectural pockets with specialized vendors, herbalists/ripperdocs, underground gambling dens, and triad/syndicate politics.",
+    "A clinic and a theater share a courtyard. Help the stage crew restore the light board to earn an introduction to the neighborhood council.",
+    "Lantern Court",
+    "Reconnect the theater lights"
+  ],
+  [
+    3,
+    "Ghost Towns & Nomad Camps",
+    "Outskirt settlements offering vehicle tuning for off-road traversal, smuggling routes, and ambush defense missions.",
+    "Mechanics move their workshop with the convoy. Win their suspension kit by bringing a stranded hauler to the next camp.",
+    "Last Fuel",
+    "Bring a car for desert tuning"
+  ],
+  [
+    4,
+    "Floating Markets & Underground Cities",
+    "Subterranean or water-locked hubs inaccessible to standard police vehicles; serves as neutral territory for fenced goods and outlaw bounties.",
+    "Vendors tie boats into floating alleys. A bell starts the auction, then a clerk carries unsold goods to the lift below the pier.",
+    "Pontoon Exchange",
+    "Fence the salt ledger at the pier"
+  ],
+  [
+    3,
+    "Factories & Warehouses",
+    "Large interior arenas filled with catwalks, crates, and heavy machinery; designed for multi-path stealth/combat encounters and supply-theft missions.",
+    "Two shift crews cross on parallel catwalks. Operate the freight lift to carry a disputed shipment out through the truck yard.",
+    "Third Shift Works",
+    "Free the loading crew"
+  ],
+  [
+    3,
+    "Scrapyards & Auto Chop-Shops",
+    "Vehicle disposal and illicit modification hubs; players sell stolen cars, salvage crafting parts, or crush vehicles to erase Wanted evidence.",
+    "Tow drivers queue for an open bay. A salvage scale values the chassis while the proprietor offers parts or a cash sale.",
+    "Jawbreaker Yard",
+    "Recycle a vehicle’s identity tag"
+  ],
+  [
+    5,
+    "Shipping Ports & Container Yards",
+    "Maze-like cargo stacks with cranes and docks; supports smuggling heists, boat escapes, and vertical sniper positioning.",
+    "A crane operator swings an empty platform between stacked containers. Ride it to a manifest office or take the harbor launch.",
+    "Berth Twelve",
+    "Drive the dock cargo through customs"
+  ],
+  [
+    3,
+    "Power Plants, Dams & Wind Farms",
+    "Critical city infrastructure; hacking or sabotaging these causes district-wide blackouts that disable security cameras and streetlights.",
+    "Technicians rotate between the turbine hall and a substation. A fictional circuit puzzle changes district power and sends a repair team.",
+    "East Grid Intake",
+    "Divert power from a city junction"
+  ],
+  [
+    5,
+    "Oil Rigs & Toxic Wastelands",
+    "Hazardous perimeter zones requiring specialized gear or vehicles; hosts endgame boss encounters and rare resource harvesting.",
+    "A ferry takes suited workers to the outer platform. A pressure gauge signals when the flooded lower deck can be crossed.",
+    "Blackwater Rig",
+    "Lift a sample above the spill"
+  ],
+  [
+    0,
+    "Train Yards, Subway Tunnels & Sewer Networks",
+    "Interconnected underground and rail arteries allowing players to bypass roadblocks, lose high-star police chases, and fast-travel.",
+    "Commuters fill the concourse on each arrival. Street stairs, a service passage and a rail transfer lead to separate exits.",
+    "Service Tunnel 6",
+    "Open the escape route to Union Square"
+  ],
+  [
+    3,
+    "Mines, Quarries & Lumber Mills",
+    "Rugged industrial sites featuring heavy vehicles (bulldozers, dump trucks), explosive barrels, and environmental hazards.",
+    "Loaders alternate between a quarry ramp and a mill. Shift fallen logs with the dozer to open the old rail spur.",
+    "Salt Quarry",
+    "Deliver a work rig or restart the crusher"
+  ],
+  [
+    2,
+    "Radio Relay Stations & Towers",
+    "High-altitude vertical climbing puzzles that unlock map fog-of-war, intercept encrypted comms, or boost remote hacking range.",
+    "A climbing robot can reach three antenna brackets. Align them while a survey crew relays the new signal down to the valley.",
+    "Needle Relay",
+    "Extend your scan range by 3 m"
+  ],
+  [
+    1,
+    "Airports & Spaceports",
+    "Massive open tarmac zones housing aircraft/experimental vehicles; triggers immediate high-tier Wanted escalation if breached.",
+    "The public terminal opens onto a restricted test apron. Airport staff direct taxis outside while a breach brings a high wanted level.",
+    "Halo Airfield",
+    "Extract the flight log by air • high heat"
+  ],
+  [
+    0,
+    "Highway Overpasses & Water Treatment Plants",
+    "Multi-level road junctions and chemical facilities enabling dramatic vehicle jumps, ambush choke points, and environmental sabotage.",
+    "An overpass divides the settling pools from the service road. A pump operator lowers the water, exposing a shortcut under the ramp.",
+    "Floodgate Nine",
+    "Cross the spillway at 35 km/h"
+  ],
+  [
+    1,
+    "Prisons",
+    "Maximum-security compounds; supports prison-break heists, undercover inmate infiltration missions, or serving/bribing out of arrest sentences.",
+    "A transport bus stops beside the intake courtyard. A visitor and a legal clerk each hold part of an innocent inmate’s appeal.",
+    "North Stockade",
+    "Slip the clerk a release order"
+  ],
+  [
+    0,
+    "Hospitals & Ripperdoc Clinics",
+    "Respawn points after player death, healing stations, and surgical hubs for installing cyberware, body mods, and appearance changes.",
+    "Medics return patients to the clinic courtyard. A chair offers recovery and a workbench lets the player change shells.",
+    "Mercy Annex",
+    "Restore your hull and log a survivor"
+  ],
+  [
+    2,
+    "Abandoned Asylums",
+    "Atmospheric horror-leaning interiors for investigative side quests, squatters/cult encounters, and hidden loot caches.",
+    "Night caretakers trace one lit corridor through two wings. Restore a projector to compare the original ward plan with the sealed rooms.",
+    "Stillwater Ward",
+    "Match the abandoned patient records"
+  ],
+  [
+    0,
+    "Police Precincts & Courthouses",
+    "Law enforcement HQs; players can infiltrate evidence lockers to retrieve confiscated gear, wipe criminal records, or rescue arrested crew members.",
+    "Clerks shuttle case reels between the counter and archive. An Officer shell or the three recovered voice fragments can open the story route.",
+    "Evidence Court",
+    "Restore a missing file and clear heat"
+  ],
+  [
+    1,
+    "City Halls",
+    "Political centers hosting public rallies, VIP assassination contracts, and corruption/blackmail missions.",
+    "A rally splits the public square. Compare the speaker’s promises with a missing page in the council minutes before the motorcade leaves.",
+    "Assembly Steps",
+    "Match the duplicate ballots"
+  ],
+  [
+    6,
+    "Banks & Casinos",
+    "High-security vaults for multi-stage heists alongside interactive gambling minigames (poker, blackjack, slots, roulette).",
+    "Dealers rotate between tables above a private vault. Win a seat in a card game or solve an account dispute at the cashier window.",
+    "Lucky Eel Vault",
+    "Unlock the house reserve"
+  ],
+  [
+    0,
+    "Dive Bars, Diners & Motels",
+    "Roadside and neighborhood social hubs offering darts/pool, cheap healing food, temporary safehouse rentals, and local bounty boards.",
+    "Mika listens at the ramen counter. A courier waits outside after the conversation, giving the player a clear next contact.",
+    "Sleeper Diner",
+    "Collect a hot meal and a train ticket"
+  ],
+  [
+    6,
+    "Strip Malls, Flea Markets & Pawn Shops",
+    "Everyday retail hubs for buying clothes, basic gear, and selling stolen valuables for quick cash.",
+    "Vendors share a rear delivery lane. A pawnbroker takes secondhand modules and an outfit stall opens after the evening delivery.",
+    "Switchback Pawn",
+    "Sell a backstage keepsake"
+  ],
+  [
+    6,
+    "Race Tracks, Stadiums & Skateparks",
+    "Dedicated traversal playgrounds for sanctioned street races, demolition derbies, sports minigames, and vehicle/parkour stunt challenges.",
+    "A pit crew resets the starting grid between heats. A skate ramp connects the bleachers to a timed rooftop course.",
+    "Brake Light Bowl",
+    "Cross the timing line at 50 km/h"
+  ],
+  [
+    2,
+    "Museums, Libraries, Universities & Observatories",
+    "Lore and research hubs featuring high-value artifact thefts, decryption puzzles, and roof-mounted telescopes/vantage points.",
+    "A curator opens the dome at dusk. Decode three labels in the gallery before turning the telescope toward the source.",
+    "Aurora Archive",
+    "Pair the observatory’s star plates"
+  ],
+  [
+    1,
+    "Military Bases & Missile Silos",
+    "Heavily fortified zones guarded by armored vehicles and elite AI; high-risk infiltration targets for acquiring military-grade weapons and aircraft.",
+    "Test pilots move from the motor pool to a restricted hangar. Recover a prototype flight recorder or race the demo craft back to the terminal.",
+    "Hangar Zero",
+    "Retrieve a prototype flight code"
+  ],
+  [
+    2,
+    "Underground Bunkers & Secret Black-Sites",
+    "Subterranean R&D facilities featuring locked security doors, boss fights, and end-game prototype tech.",
+    "A service lift descends below the mountain. A rival research team arrives at the prototype chamber on a second lift.",
+    "Rootwell Bunker",
+    "Release the research lock"
+  ],
+  [
+    3,
+    "Border Checkpoints & Quarantine Zones",
+    "Choke points requiring forged passes, stealth bypassing, or high-speed ramming to move contraband between map regions.",
+    "Inspection lines split passenger and freight traffic. Escort a supply truck with a quest pass or divert it to the old quarry.",
+    "Kiln Crossing",
+    "Present a pass or drive through at speed"
+  ],
+  [
+    1,
+    "Research Laboratories & Radar Installations",
+    "Tech facilities focused on quickhacking puzzles, data extraction, and disabling area-denial anti-air defenses.",
+    "Lab teams exchange sample trays across a sealed gallery. Solve a pattern on the console to restore the missing research log.",
+    "Orbital Lab",
+    "Recover the radar archive"
+  ],
+  [
+    6,
+    "Fortified Gang Hideouts & Bandit Outposts",
+    "Repeatable combat sandboxes that players can clear to liberate districts, lower local crime, or claim passive territory income.",
+    "Wire Dogs collect dues in a loading court. Win the confrontation or free a borrowed shell to break up the crew.",
+    "Doghouse Court",
+    "Drive the collectors out of the market"
+  ],
+  [
+    2,
+    "Tombs, Catacombs & Cemeteries",
+    "Subterranean crypts and atmospheric grounds featuring environmental puzzles, trap navigation, secret passages, and rare relic hunting.",
+    "The groundskeeper leaves fresh lanterns along a crypt stair. Match the names on memorial plaques to the relic boxes below.",
+    "Bell Crypt",
+    "Match the carved names"
+  ],
+  [
+    5,
+    "Ancient Ruins, Castles & Fortresses",
+    "Weathered stone structures offering vertical climbing routes, sniper perches, and treasure maps.",
+    "A guide traces the outer ruins from the beach. Climb the broken gallery to line up three fragments of a treasure map.",
+    "Keel Fort",
+    "Read the rampart map from above"
+  ],
+  [
+    4,
+    "Churches, Monasteries & Temples",
+    "Sanctuaries that can act as neutral safe zones, moral-choice narrative hubs, or fronts for secret societies.",
+    "Pilgrims leave messages by the open courtyard. A keeper asks whether to protect a witness or reveal the message to a family.",
+    "Reed Chapel",
+    "Choose who keeps the spring map"
+  ],
+  [
+    5,
+    "Lighthouses",
+    "Coastal landmarks offering panoramic scouting views, cliffside grapple/boat access, and smuggling drop-off points.",
+    "The lamp keeper offers a panoramic lookout. Compare the rotating beam with a buoy pattern to find the evening delivery.",
+    "Last Light",
+    "Restore the keeper’s beacon"
+  ],
+  [
+    5,
+    "Sunken Shipwrecks & Plane Crash Sites",
+    "Exploration rewards hidden underwater or in remote terrain, incentivizing scuba gear, sonar, or off-road vehicles.",
+    "Divers mark a wreck trail with floating lights. A sonar console reveals the cargo hold and a second route through the reef.",
+    "Sunken Mail",
+    "Pair the sonar echoes on shore"
+  ],
+  [
+    2,
+    "Monoliths & Cult Compounds",
+    "Mysterious or unsettling landmarks driving multi-part mystery questlines, hallucinations/ambushes, and unique cosmetic or weapon rewards.",
+    "A choir circles three black stones. Record each harmony before comparing it with the signal at the observatory.",
+    "The Seventh Stone",
+    "Translate the signal in the stone"
+  ],
+  [
+    3,
+    "Badlands & Deserts",
+    "Wide-open off-road expanses built for high-speed vehicle chases, convoy interceptions, and burying/hiding evidence.",
+    "Freight convoys split at a dry riverbed. Take the high ridge to watch their turn or race the lead vehicle across the flats.",
+    "Red Salt Run",
+    "Overtake the convoy at 60 km/h"
+  ],
+  [
+    4,
+    "Dense Forests, Swamps & Bayous",
+    "Low-visibility, tight-cover environments favoring stealth ambushes, boat traversal, and tracking targets.",
+    "Guides paddle between marked roots. Read the tracks at low tide or take a skiff to the next field station.",
+    "Rushlight Fen",
+    "Follow the marsh guide unseen"
+  ],
+  [
+    5,
+    "Mountain Peaks, Canyons & Coastal Cliffs",
+    "Extreme vertical terrain testing vehicle suspension, wingsuits/gliders, and perilous road navigation.",
+    "A cliff road winds above a walking trail. Follow a rescue crew to a broken span or glide down to the beach.",
+    "Gull Ridge",
+    "Survey the cliff path from above"
+  ],
+  [
+    4,
+    "Caves, Waterfalls & Hot Springs",
+    "Hidden natural pockets serving as secret stash locations, bandit camps, or buff-granting rest spots.",
+    "Surveyors keep two cave mouths lit. A mineral trail joins the pools, where a resting traveler can trade a clue for supplies.",
+    "Orchid Spring",
+    "Recharge in the thermal pool"
+  ],
+  [
+    3,
+    "Volcanic Craters",
+    "Extreme hazard biomes with environmental damage, rare mineral/tech salvage, and dramatic final-act set pieces.",
+    "Salvage teams withdraw as the crater heats up. A cooling station and a sheltered return route give the last recovery run a time limit.",
+    "Cinder Mouth",
+    "Salvage a core • costs 20 hull"
+  ],
+  [
+    5,
+    "Archipelagos & Secluded Beaches",
+    "Water-separated islands requiring boats or aircraft, ideal for private luxury safehouses and smuggling drops.",
+    "Pilots ferry visitors between small islands. A landing pad and a sheltered jetty give each beach two ways in.",
+    "Pilot’s Cay",
+    "Fly in the offshore mail"
+  ],
+  [
+    4,
+    "Farmlands, Vineyards & Orchards",
+    "Rural buffer zones between cities featuring destructible fences, tractors/utility vehicles, and rural crime syndicates.",
+    "Pickers follow the harvest from orchard to packing shed. Move a stalled tractor or carry the last basket through the irrigation paths.",
+    "Pear Orchard",
+    "Deliver the harvest by road"
+  ]
+]
+const el=id=>document.getElementById(id)
+let selected=-1
+function render(){
+ const query=el('query').value.toLowerCase().trim()
+ const entriesShown=entries.filter(([i,title,role,scene,name,task])=>(selected===-1||i===selected)&&[regions[i][0],title,role,scene,name,task].join(' ').toLowerCase().includes(query))
+ el('list').replaceChildren()
+ for(const [i,title,role,scene,name,task] of entriesShown){
+  const card=document.createElement('article')
+  for(const [tag,value] of [['small',regions[i][0]],['h3',title],['b',name+' • '+task],['p',role],['p','Proposed scene • '+scene]]){
+   const part=document.createElement(tag);part.textContent=value;card.append(part)
+  }
+  el('list').append(card)
+ }
+ el('count').textContent=entriesShown.length+' / 48'
+}
+function select(i){
+ selected=i
+ document.querySelectorAll('[data-i]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.i===selected)))
+ const [title,,,desc,...routes]=regions[i<0?0:i]
+ el('district').innerHTML='<small>'+(i<0?'Start here':'Selected district')+'</small><h2>'+title+'</h2><p>'+desc+'</p>'+routes.map((r,j)=>'<p><b>'+['Stealth','Combat','Hacking','Vehicles'][j]+'</b>　'+r+'</p>').join('')
+ el('query').value=''
+ render()
+}
+function control(i,id,label){
+ const button=document.createElement('button')
+ button.dataset.i=i;button.textContent=label;button.onclick=()=>select(i)
+ el(id).append(button);return button
+}
+control(-1,'filters','All locations')
+regions.forEach(([name,x,y],i)=>{
+ const b=control(i,'map',name);b.style.left=x+'%';b.style.top=y+'%'
+ control(i,'filters',name)
+})
+el('query').oninput=render
+select(-1)
+const local=[
+ ['Metro time clock','Passengers funnel past the entrance. The four-second handover window lets Vale blend into the shift change. A second receiver above the entrance serves the air route.','M52 76V61H66V19'],
+ ['Power junction','The inspection crew returns between errands. The street cabinet leads to a three-board circuit puzzle. Leave the puzzle and the objective stays available.','M52 76V83H64V92'],
+ ['Collector corner','Two Wire Dogs close in from separate positions. The open roundabout gives you space to dodge. Walking away lets you retry or switch approaches in the journal.','M52 76V61H42V51Q22 45 35 23'],
+ ['Public flight parking','Leave the garage eastbound. Check the lit bays for a Swift or Atlas. Take off and head northwest over the station to collect the backup.','M52 76V61H84V52L66 19'],
+ ['Mika’s diner','The first story marker leads west to Ramen. Talk to Mika inside, then meet Rook on the street. The courier connection opens the route to Circuit.','M52 76V61H42V51Q31 51 30 39H14V19'],
+ ['Night Crew garage','The garage connects the opening story to the city. Bring the payroll back to the outside marker. After the decision, the normal garage entrance works again.','M52 76V61H42V51']
+]
+function focusStop(i){
+ const [title,detail,path]=local[i]
+ el('trail').setAttribute('d',path)
+ el('stopTitle').textContent=title
+ el('stopText').textContent=detail
+ document.querySelectorAll('[data-stop]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.stop===i)))
+}
+document.querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>focusStop(+b.dataset.stop))
+focusStop(3)
+</script></html>

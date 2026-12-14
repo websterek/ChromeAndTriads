@@ -1,0 +1,631 @@
+import * as T from 'three'
+import {scene,robot,dist,bots,cars} from './world.js'
+import {clear} from './layout.js'
+import {language} from './locale.js'
+import {ghostDrive,decorate,jadeFilm,setPieces} from './jadeScenes.js'
+
+export const chapters=['Cold Start in the Slag Heaps','The Jade Piston’s Garage','Heavy Metal in the Rust Belt','The Precinct 4 Heist','High Stakes at the Neon Pagoda','Assault on the Crimson Spire','New Kowloon-7 Rebooted']
+const regions=['Foundry Docks','Little Shenzhen','Rust Belt','Precinct 4','Pleasure District','Upper Spire']
+const steps=[
+  [0,0,'Digger-Bot','Press Q near the yellow dock worker. Press Space when the pointer reaches each cyan band.'],
+  [0,0,'Iron Lotus checkpoint','Get past the gate. Take over a guard, defeat both guards, or press R and use the drain. Press E at the gate.'],
+  [1,0,'Delivery rig','Press E at the van to hotwire it.'],
+  [1,1,'Wrench-Monkey’s','Get to the workshop and press E to speak to Tweak.'],
+  [1,1,'Firewall Breaker','Press E at Tweak’s workbench to buy the Firewall Breaker.'],
+  [2,2,'Weld-Brute','Take over the gold industrial robot in Torq’s yard with Q. It has three locks.'],
+  [2,2,'Big Torq','Stop Torq. Press X up close or use the crane with E.'],
+  [2,2,'Crimson right arm','When Torq is down, press E to detach your right arm from his body.'],
+  [3,3,'Detective 404','Press Q near Detective 404 at the charging station. His badge gets you inside.'],
+  [3,3,'Service passage','Take over the cleaning robot with Q. It can fit through the service passage.'],
+  [3,3,'Chief Inspector Vane','Press Q near Vane to copy his access key.'],
+  [3,3,'Evidence vault','Press E at the vault to take your legs. That will trigger an alarm.'],
+  [3,3,'Emergency airlift','Take over the Kite police drone with Q, or get 80 m from the vault on foot or by road.'],
+  [4,4,'Mr Sterling','Take over Sterling with Q. His invitation gets you in as a VIP.'],
+  [4,4,'Neon Pagoda','Press E at the dice table. Win the wager for your torso.'],
+  [4,4,'Samurai guard','Take over one guard with Q or defeat both. Press E at the display case to recover your torso.'],
+  [5,1,'Orbital cargo booster','Return to the workshop. Press E by the rocket to launch toward Kael’s tower.'],
+  [5,5,'Crimson Circuit penthouse','Press E to show the guards the auction records, or fight your way through.'],
+  [5,5,'Kael-Zero','Press E by the safe to disable the detonator. Then defeat Kael with X.'],
+  [5,5,'Trophy safe','Open the safe with E and take back your head.'],
+  [6,5,'Crimson Circuit','Free roam • L for turf wars and Ghost Mode']
+]
+const actors={
+  dig:['Digger-Bot','Engineer',0,2],lotus:['Iron Lotus','Officer',0,2],watch:['Dock guard','Officer',0,2],
+  brute:['Weld-Brute','Engineer',2,3],torq:['Big Torq','Engineer',2,3],
+  detective:['Detective 404','Officer',3,2],janitor:['Janitor','Resident',3,2],vane:['Chief Vane','Officer',3,4],
+  sterling:['Mr Sterling','Resident',4,2],samurai:['Samurai','Officer',4,3],twin:['Samurai','Officer',4,3],
+  loyal:['Loyalist','Officer',5,3],guard:['Crimson guard','Officer',5,3],kael:['Kael-Zero','Officer',5,4],
+  tweak:['Tweak','Engineer',1,2],
+}
+const presence={
+  tweak:[3,4,16],dig:[0,1],lotus:[1,2],watch:[1,2],
+  brute:[5,6,7],torq:[5,6,7],detective:[8,9,10,11,12],
+  janitor:[9,10,11,12],vane:[10,11,12],sterling:[13,14,15],
+  samurai:[14,15],twin:[14,15],loyal:[17,18,19],guard:[17,18,19],kael:[17,18,19],
+}
+const targets={0:'dig',5:'brute',8:'detective',9:'janitor',10:'vane',12:'kite',13:'sterling'}
+const opposition={1:['lotus','watch'],6:['torq'],15:['samurai','twin'],17:['guard','loyal'],18:['kael']}
+const parts=['Crimson right arm','Hydraulic legs','Micro-fusion torso','Tactical head']
+const goods=['Liquid Gold','Black Ice','Zero-Day Chips','Virgin Silicon']
+const recaps=[
+  [0,'Betrayed at the docks','Kael-Zero betrayed Vex and sold off his body. Tweak rescued Vex’s surviving core. Vex needs a body to borrow and a way to find the buyers.'],
+  [2,'Out of the docks','Vex got past the checkpoint while Tweak copied the auction records. The workshop is the next stop.'],
+  [4,'The list of buyers','Torq has the right arm, Vane has the legs, and Lady Silicone has the torso. Kael kept the head. Tweak offers an upgrade so Vex can take over Torq’s heavily protected guard.'],
+  [8,'The arm','Vex recovered his right arm. Its plasma rifle can now be used in a borrowed body. Inspector Vane is the next lead.'],
+  [12,'The legs','Vane signed for the legs before Kael’s auction, linking him to the ambush. Taking the legs triggered a district lockdown.'],
+  [13,'After the escape','Tweak secured the legs. Vex can reach Lady Silicone’s casino table by taking over Sterling, one of her invited guests.'],
+  [16,'A body again','Lady Silicone caught Vex cheating at dice and sent her guards after him. Vex recovered the torso and fitted the arm and legs that Tweak delivered. Kael still has the head.'],
+  [17,'The Crimson Spire','With the lifts sealed, Vex rode a rocket to the tower. The auction records now reveal that Kael sold the crew’s backup keys as well.'],
+  [19,'The safe','Vex disabled the charge in the safe with an EMP and defeated Kael. The head is ready to recover.'],
+  [20,'Vex-9 returns','Vex recovered his head and made the auction records public. The Crimson Circuit knows who betrayed them. Vex is back in charge.'],
+]
+const opening=[
+  ['GHOST-DRIVE','Vex-9 online. Last recorded location: Foundry Docks. Body destroyed. Memory intact.'],
+  ['VEX-9','I remember Uncle Bao’s toast. Then Kael-Zero, my own lieutenant, led me into an ambush.'],
+  ['KAEL-ZERO • AUCTION','Cut Vex’s body into lots. Sell the arm, legs and torso. I’m keeping his head.'],
+  ['VEX-9','Kael sold my body piece by piece. He thinks my mind went into the furnace with the rest of me.'],
+  ['TWEAK • GARAGE COMMS','I found your core on the scrap belt and brought you to my workshop. You’re upstairs. That little core is all you’ve got left.'],
+  ['VEX-9','Then I’ll borrow another robot’s body. Find me a dock worker who can get past Kael’s guards.'],
+  ['TWEAK • GARAGE COMMS','Take the lift down. Follow the gold marker to the docks and use Q near the yellow work robot. Keep the guards busy while I copy the auction records.']
+]
+export function zeroDay(data,a){
+  const {hero,menu,panel,save,tip,fx,place,placeCore,insert}=a
+  const d=data.jade??={step:0,log:[],stock:[0,0,0,0],epoch:0,turf:0}
+  d.bays??={}
+  const chapter=()=>steps[d.step][0]
+  const current=()=>steps[d.step]
+  const sites=a.sites.map((o,i)=>({x:o.x,z:o.z,name:regions[i]}))
+  const crew={},occupied=[]
+  function spot(site,r,start=0,visibleFrom=site){
+    for(let i=0;i<96;i++){
+      const angle=start+i*2.4,x=site.x+Math.cos(angle)*(r+i*.055),z=site.z+Math.sin(angle)*(r+i*.055)
+      const point={x,z}
+      if(clear(x,z,.72)&&a.open(site,point,.18)&&a.open(visibleFrom,point,.1)&&
+          !occupied.some(o=>dist(o,point)<2)&&!bots.some(o=>dist(o,point)<1.55)&&!cars.some(o=>dist(o,point)<2.7)){
+        occupied.push(point)
+        return point
+      }
+    }
+    return site
+  }
+  for(const [id,[name,role,n,locks]] of Object.entries(actors)){
+    const pos=spot(sites[n],id==='dig'?3:5,occupied.length*1.1)
+    const o=robot(pos.x,pos.z,role,false,false,role==='Engineer'?2:1)
+    Object.assign(o,{jade:id,name,locks,spawn:pos})
+    const brute=id==='brute'||id==='torq'
+    if(brute)o.g.scale.setScalar(1.25)
+    decorate(o,brute||id==='dig'?0xeca831:id==='kael'?0xcacfd2:role==='Officer'?0xb42e38:0x397d75,brute)
+    crew[id]=o
+  }
+  crew.kite=a.kite
+  const core=ghostDrive()
+  const base=hero.g.children.slice()
+  hero.g.add(core)
+  const film=jadeFilm()
+  const scenery=setPieces(scene,sites,crew)
+  const warning=new T.Mesh(new T.RingGeometry(1.32,1.48,32),new T.MeshBasicMaterial({color:0xff4737,side:T.DoubleSide}))
+  warning.rotation.x=-Math.PI/2
+  warning.visible=false
+  scene.add(warning)
+  const site=()=>sites[current()[1]]
+  const target=()=>crew[targets[d.step]]
+  let getaway
+  const usableGetaway=()=>getaway && !getaway.burning && getaway.damage<.9
+  const boardingGetaway=()=>d.step===3 && usableGetaway() && !a.ride() && dist(a.player(),sites[0])<25
+  function goal(){
+    if(d.step===18&&d.emp)return crew.kael
+    if(d.step===20)return d.raid!=null?sites[d.raid]:null
+    if((d.step===2&&usableGetaway())||boardingGetaway())return getaway
+    if(d.step===3)return crew.tweak
+    return target()||site()
+  }
+  const present=o=>o===a.host() || !!presence[o.jade]?.includes(d.step)
+  function prepareGetaway(locked){
+    getaway=a.rig(locked)
+    if(getaway)getaway.name=locked?'Delivery van':'Hotwired getaway'
+  }
+  const exposed=()=>d.step<16&&a.host()===hero
+  const unit=()=>a.host().jade
+  const heavy=()=>['brute','torq'].includes(unit())
+  let heatTime=0,nextFire=0,attacker=null,shot=null,sceneId,plate=false
+  let enteredAt=-10, arrived=false, cue=null
+  function play(shotName,lines,finish){
+    sceneId=shotName
+    const n=lines===opening?0:chapter()
+    insert(n===6?'EPILOGUE  /  '+chapters[n]:'0'+(n+1)+'  /  '+chapters[n],lines,()=>{
+      sceneId=null
+      finish?.()
+    })
+  }
+  function live(...lines){
+    arrived=true
+    a.say(...lines)
+  }
+  function event(kind,at,finish){
+    cue={kind,at,elapsed:0,finish}
+  }
+  function appearance(){
+    scenery(d.step,a.time(),d.emp,cue)
+    core.visible=d.step<20
+    core.position.set(0,d.step<16?.71+Math.sin(a.time()*4)*.085:1.98,0)
+    for(const c of base)c.visible=d.step>=16
+    if(d.step>=16&&!plate){
+      decorate(hero,0xe3aa43,true)
+      plate=true
+    }
+    if(d.step>=16)base[5].visible=d.step===20
+  }
+  function go(step,line,reward=0){
+    d.step=step
+    enteredAt=a.time()
+    arrived=false
+    cue=null
+    if(line)d.log.push(line)
+    d.epoch++
+    d.emp=false
+    data.rep+=1
+    data.cash+=reward
+    nextFire=a.time()+3
+    shot=attacker=null
+    warning.visible=false
+    if(step===12){
+      const p=spot(sites[3],7)
+      place(crew.kite,p.x,p.z)
+      crew.kite.altitude=2
+    }
+    appearance()
+    a.route()
+    save()
+  }
+  function restore(quick){
+    const n=d.step
+    // Keep earned keys and invitations. Resume travel at the departure point.
+    const departure={3:0,5:1,8:2,13:3,16:4}
+    const safeStart = !quick && [0,4,5,8,13,16,20].includes(n)
+    const p=n===0?spot(site(),2.25,Math.PI,crew.dig):sites[departure[n]]||site()
+    if(safeStart)a.home()
+    else placeCore(p.x,p.z)
+    if(d.step===12){
+      const q=spot(p,7)
+      place(crew.kite,q.x,q.z)
+      crew.kite.altitude=2
+    }
+    appearance()
+    if(!safeStart)a.focus()
+    save()
+    if(n===2||n===3)prepareGetaway(n===2)
+    if(n===12)a.heat(75)
+    if(!d.step&&!quick)play('slag',opening)
+    else tip(safeStart?'Take the lift to the garage • Exit to follow the gold marker':current()[3])
+  }
+  function linked(bot){
+    heatTime=0
+    if(d.ghost&&bot.role!=='Resident'){d.ghost=false;d.raid=null;save();tip('Ghost Mode failed • Retry from L')}
+    if(d.step===12&&bot===crew.kite)return escape()
+    if(bot!==target())return
+    const before=d.step
+    go(before+1,'Linked to '+bot.name)
+    if(before===0)live(
+      ['IRON LOTUS','Gate’s sealed. Dock workers need a security badge to get through.'],
+      ['VEX-9','I can take a guard’s body, fight my way through or use the drain in my core.'])
+    if(before===5)live(
+      ['BIG TORQ','You know what this arm cost me?'],
+      ['TWEAK','See the crane? Drop its magnet onto his tracks. Or get close and knock him down yourself.'])
+    if(before===8)live(
+      ['DESK SERGEANT','Evening, Detective 404. The evidence vault is sealed. The cleaning robot still uses the service passage.'])
+    if(before===9)live(
+      ['CHIEF VANE','Leave the evidence register open. I’ll be back in a minute.'],
+      ['TWEAK','Only Vane can open the vault. When he steps out, take over his body and use his access key.'])
+    if(before===10)live(
+      ['VAULT SYSTEM','Chief Inspector recognized. Evidence release requires a manual confirmation.'],
+      ['VEX-9','Those are my legs. Vane logged them before the sale. He knew about the ambush before it happened.'])
+    if(before===13)live(
+      ['PAGODA HOST','Welcome aboard, Mr Sterling. Lady Silicone reserved the house table for you.'],
+      ['VEX-9','That’s my torso in the display case. I’ll play Lady Silicone for it. The table’s magnetic. I can rig both dice.'])
+  }
+  function escape(){
+    a.heat(0)
+    go(13,'The precinct lost my signal.',2000)
+    live(['TWEAK','Your legs are safe. Next is your torso at the Neon Pagoda casino. Take over Sterling. His name is on the guest list.'])
+  }
+  function timing(title,labels,success,i=0){
+    let pos=0
+    const centre=[.68,.3,.56][i%3]
+    menu(title,'<p>'+labels[i]+' • '+(i+1)+' / '+labels.length+'</p><div class="jade-meter" style="--at:'+centre*100+'%"><i></i></div>Press Space in the jade band.',[
+      ['Lock pulse  [Space]',()=>{
+        if(Math.abs(pos-centre)>.125){tip('Missed pulse • Try again');return timing(title,labels,success,i)}
+        if(i+1<labels.length)return timing(title,labels,success,i+1)
+        success()
+      }]
+    ])
+    const needle=panel.querySelector?.('.jade-meter i')
+    let t=0
+    panel.hotkeys=' '
+    panel.tick=dt=>{
+      t+=dt*(1.12+i*.23)
+      pos=1-Math.abs(t%2-1)
+      if(needle)needle.style.left=pos*100+'%'
+    }
+  }
+  function pinned(id){
+    const o=crew[id]
+    return o===a.host()||o.fall||o.dazed>a.time()||o.defeated
+  }
+  function down(o){
+    if(!o.jade||!opposition[d.step]?.includes(o.jade))return
+    if(o.jade==='kael'&&!d.emp)return tip('Detonator live • E at the safe to discharge EMP')
+    o.defeated=true
+    if(d.step===6)go(7,'Torq pinned.')
+    if(d.step===18)go(19,'Kael dropped his drive.')
+  }
+  function confrontKael(clearedGuards) {
+    go(18,clearedGuards?'Cleared the penthouse.':'Broadcast the sale ledger to the Crimson Circuit.')
+    live(
+      ['VEX-9',clearedGuards?'The guards are down. I’m sending the sale records to the whole crew. They deserve to know who sold them out.':
+        'Look at the records. Kael sold your backup keys to Metro-Security. He can lock you out of your own memories. Put your weapons down.'],
+      ['KAEL-ZERO','One more step and I trigger the charge in the safe. You’ll never get your head back.'],
+      ['TWEAK','The detonator needs power. Use E by the safe to fire an EMP from your reactor before you attack Kael.'],
+    )
+  }
+  function act(run){
+    const interaction=d.step===3?crew.tweak:goal()??site()
+    if(!a.available()||a.ride()||dist(a.host(),interaction)>4.5)return
+    if(target()||d.emp||cue?.kind==='assembly'||cue?.kind==='magnet'&&cue.elapsed<.65)return
+    if(d.step===20&&d.raid==null)return
+    if(!run)return d.raid!=null?'Claim district':d.step===2?(usableGetaway()?'Hotwire the delivery van':'Route to the workshop'):d.step===3?'Meet Tweak':
+      d.step===17?'Broadcast the auction ledger':current()[2]
+    const h=a.host()
+    switch(d.step){
+      case 1:
+        if(h!==hero&&h.role!=='Officer'&&!opposition[1].every(pinned))return tip('X both guards, Q a guard or R • E to slip under the gate')
+        go(2,h===hero?'Slipped through the vent.':h.role==='Officer'?'Flashed an Iron Lotus badge.':'Broke the checkpoint.',1250)
+        prepareGetaway(true)
+        event('gate',sites[0])
+        live(['TWEAK','I copied the auction records while you got the guards’ attention. Come back to the workshop. There’s a van outside if you need a ride.'])
+        break
+      case 2:
+        if(!usableGetaway()){
+          go(3,'Took the street route to the workshop.')
+          return live(['TWEAK','Forget the van. I’ll mark a route to the workshop.'])
+        }
+        timing('Delivery rig',['Pair voltage','Sync ignition'],()=>{
+          if(getaway){
+            getaway.jadeLocked=false
+            getaway.name='Hotwired getaway'
+          }
+          go(3,'Hotwired the delivery rig.')
+        })
+        break
+      case 3:
+        go(4,'Tweak decoded the auction ledger.',5000)
+        play('auction',[
+          ['TWEAK','Hold it. You’re wearing somebody else’s face. Is that you, Vex?'],
+          ['VEX-9','It’s me. You got the auction records. Who bought my body?'],
+          ['TWEAK','Big Torq bought your right arm for its plasma rifle. Inspector Vane took your legs and locked them up as evidence.'],
+          ['VEX-9','Where are my torso and head?'],
+          ['TWEAK','Lady Silicone put your torso on display at her casino. Kael kept your head in his penthouse.'],
+          ['VEX-9','Then I start with Torq. With my rifle back, I’ll have a chance at the precinct.'],
+          ['TWEAK','Take the scrap I set aside for you. It covers the upgrade you need to take over Torq’s heavy guard.']])
+        break
+      case 4:
+        menu('Wrench-Monkey’s','The Firewall Breaker lets you take over heavily protected robots. It costs 5,000 Scrap. If you’re short, sell goods or take a job through Scrap-Net (P).',[
+          ['Install breaker • 5,000',()=>{
+            if(data.cash<5000)return tip('P • Scrap-Net for trade and work')
+            data.cash-=5000
+            d.breaker=true
+            go(5,'Firewall Breaker online.')
+            event('breaker',crew.tweak)
+            live(['TWEAK','The upgrade is installed. Look for the gold industrial robot in Torq’s yard. Take it over and use its armor to get close to Torq.'])
+          }],['Scrap-Net',market]])
+        break
+      case 6:
+        timing('Magnet crane',['Catch the trolley','Drop the magnet'],()=>{
+          crew.torq.defeated=true
+          go(7,'Dropped a magnet on Torq.')
+          event('magnet',crew.torq)
+        })
+        break
+      case 7:
+        go(8,'Crimson right arm recovered.',3500)
+        live(['TWEAK','I’ve connected your arm to the bodies you borrow. Next stop, Precinct 4. Take over Detective 404 so you can get past the desk.'])
+        break
+      case 11:
+        go(12,'Hydraulic legs recovered.')
+        a.heat(75)
+        event('lockdown',sites[3])
+        live(['METRO-SECURITY','Evidence removed. Unauthorized control of Inspector Vane detected. All units, seal the district.'],
+          ['TWEAK','Take over that police drone, or get clear of the district on foot. I’ll have your legs sent to the workshop once you’re out.'])
+        break
+      case 14:
+        timing('Servo-Dice • Neon Pagoda',['Nudge the first six','Nudge the second six'],()=>{
+          go(15,'Double sixes. The house called in its Samurai.')
+          event('dice',sites[4])
+          live(['LADY SILICONE','Two sixes? You rigged the dice. That’s your own voice, Vex. Guards, stop him before he reaches the display.'])
+        })
+        break
+      case 15:
+        if(!opposition[15].includes(unit())&&!opposition[15].every(pinned))return tip('Q a Samurai or knock both guards down')
+        a.release()
+        shot=null
+        event('assembly',sites[4],()=>{
+          go(16,'Fusion torso online. Jade Piston reassembled.',6000)
+          live(['VEX-9','Arm, legs and reactor are back online. I still need my head. Kael’s blocked the lifts, so get that rocket behind your workshop ready.'])
+        })
+        live(['TWEAK','Get the torso out of the case and stay there. I’m sending your arm and legs down in the delivery pod.'])
+        break
+      case 16:
+        timing('Orbital cargo booster',['Clamp','Clear the skyline','Release'],()=>{
+          a.release()
+          play('launch',[['TWEAK','That rocket has no guidance system. How are you getting off it?'],['VEX-9','I’ll steer it into the tower and jump before impact. My legs have thrusters now.'],
+            ['KAEL-ZERO','He’s coming through the roof. Get up here!']],()=>{
+            placeCore(sites[5].x,sites[5].z)
+            a.focus()
+            go(17,'Breached the Crimson Spire.')
+            event('breach',sites[5])
+            live(['TWEAK','The auction records show Kael sold the crew’s backup keys as well as your body. Show the guards what he did, or fight your way through.'])
+          })
+        })
+        break
+      case 17:
+        confrontKael(false)
+        break
+      case 18:
+        d.emp=true
+        shot=null
+        warning.visible=false
+        save()
+        a.heat(0)
+        crew.kael.dazed=a.time()+3
+        event('emp',h)
+        live(['SAFE SYSTEM','Detonator disconnected. Safe unlocked.'],
+          ['KAEL-ZERO','You killed the lights. You still have to get past me.'])
+        break
+      case 19:
+        a.release()
+        go(20,'The Jade Piston sits on the Crimson Circuit throne.',12000)
+        play('throne',[['KAEL-ZERO','Vex, take half. We can still run the city together.'],['VEX-9','You sold the crew’s backups. You’re done here, Kael.'],['GHOST-DRIVE','Original head connected. Sight and voice restored.'],['VEX-9','This is Vex-9. I’m back in one piece. The records are public. If you want to deal with the Crimson Circuit, call me.']])
+        break
+      case 20:
+        if(d.ghost&&h.role!=='Resident')return tip('Q a civilian to complete Ghost Mode')
+        timing('Syndicate turf',['Cut the rival feed','Claim district'],()=>{
+          d.turf++
+          data.cash+=d.ghost?4500:2000
+          d.raid=null
+          d.ghost=false
+          save()
+          tip('District secured • L for the next contract')
+        })
+    }
+    return current()[2]
+  }
+  function district(){
+    return sites.reduce((n,p,i)=>dist(p,a.host())<dist(sites[n],a.host())?i:n,0)
+  }
+  function bay(n){
+    const locker=d.bays[n]
+    const buttons=[]
+    if(!locker)buttons.push(['Buy maintenance bay • 1,200 Scrap',()=>{
+      if(data.cash<1200)return tip('Need 1,200 Scrap')
+      data.cash-=1200
+      d.bays[n]=[0,0,0,0]
+      save()
+      bay(n)
+    }])
+    else{
+      buttons.push(['Repair and recharge',()=>{a.mend();tip('Bay service complete')}])
+      for(const [i,name] of goods.entries()){
+        for(const [label,qty] of [['Store',1],['Take',-1]]){
+          if(qty===1?!d.stock[i]:!locker[i])continue
+          buttons.push([label+' • '+name,()=>{
+            d.stock[i]-=qty
+            locker[i]+=qty
+            save()
+            bay(n)
+          }])
+        }
+      }
+      if(d.step===20)for(const [id,label] of [['torq','Torq • Hydraulic servos'],['vane','Vane • Badge relay'],['samurai','Samurai • Servo blades']]){
+        buttons.push([(d.mod===id?'◆ ':'')+label,()=>{d.mod=id;save();tip('Chassis refitted • '+label)}])
+      }
+    }
+    menu('Maintenance bay / '+regions[n],locker?goods.map((g,i)=>g+' ×'+locker[i]).join('　'):
+      'Store goods locally, repair your frame and keep your cargo safe through a purge.',buttons)
+  }
+  function prices(n=district()){
+    const tick=d.epoch+Math.floor(data.block.clock/180)
+    return goods.map((_,i)=>Math.round([110,270,450,180][i]*(.7+((n*7+i*5+tick)%11)/10)*
+      (a.wanted()&&i===1?1.6:1)*(a.outages()&&i===2?1.4:1)*(d.leak&&i===3?5:1)))
+  }
+  function trade(i,qty){
+    const value=prices()[i]*qty
+    if(d.stock[i]+qty<0||data.cash<value)return tip('Insufficient stock or Scrap')
+    data.cash-=value
+    d.stock[i]+=qty
+    save()
+    market()
+  }
+  function market(){
+    const n=district(),list=prices(n)
+    const best=sites.map((_,i)=>i).sort((a,b)=>prices(b)[0]-prices(a)[0])[0]
+    const buttons=goods.map((g,i)=>[g+'  ×'+d.stock[i]+'   /   '+list[i]+' Scrap',()=>{
+      menu(g,regions[n]+' • '+list[i]+' Scrap per unit. Holding '+d.stock[i]+'.',[
+        ['Buy one',()=>trade(i,1)],['Sell one',()=>trade(i,-1)],['Scrap-Net',market]])
+    }])
+    if(d.step>=13&&!d.leak&&d.stock[2]>0)buttons.push(['Leak Zero-Day Chip • Raise silicon prices',()=>{
+      d.stock[2]--
+      d.leak=true
+      save()
+      market()
+    }])
+    if(dist(a.host(),sites[n])<12)buttons.push(['Maintenance bay',()=>bay(n)])
+    else buttons.push(['Locate bay • '+regions[n],()=>a.pin(sites[n])])
+    menu('Scrap-Net  /  '+regions[n],data.cash+' Scrap • '+(a.wanted()?'Crackdown. Black Ice in demand.':'Tip from Tweak • Best oil bid in '+regions[best]+', '+prices(best)[0]+' Scrap.')+
+      '<br>Quotes move as time passes and contracts close. Buy here and sell in another district.',[
+      ...buttons,['Street jobs',a.jobs],['Ghost-Drive journal',journal]])
+  }
+  function stepHint(){
+    if(d.step===3)return a.ride()?'Drive to the workshop and meet Tweak':boardingGetaway()
+      ?'Board the hotwired van with F or head to the workshop on foot':'Meet Tweak at the workshop'
+    if(d.step===2 && !usableGetaway())return 'Use E to plan a route on foot'
+    if(cue?.kind==='assembly')return 'Stay by the display while the pod lands'
+    return current()[3]
+  }
+  function objective(){
+    if(a.atHome())return {title:'Leave Wrench-Monkey’s Loft',hint:a.host().altitude>0?'Take the lift down to the garage':'Exit the garage and follow the gold marker'}
+    return {title:d.step===20&&d.raid==null?'New Kowloon-7':goal()?.name||current()[2],
+      hint:d.emp?'Safe disabled • Strike Kael with X':d.raid!=null?(d.ghost?'Civilian only • ':'')+'E to take '+regions[d.raid]:stepHint()}
+  }
+  function journal(){
+    const next=objective()
+    const active=a.hasJob()
+    const known=recaps.filter(([step])=>step<=d.step)
+    const recap=known.at(-1)[2]
+    const openRecap=()=>{
+      const timeline=known.map(([,title,summary])=>'<li><h3>'+title+'</h3><p>'+summary+'</p></li>').join('')
+      const notes=d.log.filter(line=>typeof line==='string').map(line=>
+        '<li>'+line.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</li>').join('')
+      menu('Story so far','<ol class="jade-log">'+timeline+'</ol>'+
+        (notes?'<details><summary>Mission notes</summary><ul>'+notes+'</ul></details>':''),[],'jade-journal',null,journal)
+    }
+    const buttons=[
+      [active?'Track active job':'Track main story',active?a.trackJob:a.route,['flag',active||next.title]],
+      ['Story so far',openRecap,['book','Read the mission history']],
+      ['Scrap-Net',market,['mail','Trade and locate maintenance bays']],
+    ]
+    if(d.step===20)for(const mode of [false,true])buttons.push([mode?'Ghost Mode • Civilian turf run':'Syndicate turf war',()=>{
+      d.raid=d.turf%6
+      d.ghost=mode
+      a.route()
+      save()
+    },['job','Choose a district to contest']])
+    const recovered=parts.filter((p,i)=>d.step>=[8,12,16,20][i])
+    menu('Mission journal','<section class="jade-next"><small>'+chapters[chapter()]+'</small><h3>'+next.title+'</h3><p>'+
+      next.hint+'</p></section><p>'+recap+'</p>'+(active?'<p><strong>Active job</strong> · '+active+'</p>':'')+
+      (d.step>=4?'<p>Chassis recovered '+recovered.length+' / '+parts.length+(recovered.length?' · '+recovered.join(', '):'')+'</p>':''),
+      buttons,'jade-journal')
+  }
+  const arrivalLines={
+    0:['TWEAK','That yellow Digger works the gate. Take its chassis and get inside.'],
+    5:['TWEAK','Torq’s crew built the yard around that crane. Use the Weld-Brute to get close.'],
+    8:['TWEAK','Vane bought your legs, then entered them as seized evidence. Go in wearing a badge.'],
+    13:['TWEAK','Sterling’s chassis will get you to the main table. A fight on the gangway would lock the doors.'],
+    16:['TWEAK','The booster is ready. Hit the Spire above the anti-air guns.'],
+  }
+  function performCue(dt){
+    if(!cue)return
+    const {at,kind,elapsed}=cue
+    if(kind==='assembly' && dist(a.player(),at)>5.5)return
+    cue.elapsed+=dt
+    const trigger=kind==='magnet'?.65:0
+    if(elapsed<=trigger && cue.elapsed>trigger){
+      if(kind==='breach')fx.fireball({x:at.x+3,z:at.z-2},2)
+      if(kind==='breach'||kind==='magnet')a.impact(.75)
+      if(kind==='emp'||kind==='lockdown'){
+        const colour=kind==='emp'?0x68ffff:0xff4b37
+        fx.burst(at,1,colour)
+        fx.shockwave(at,.08,kind==='emp'?9:5,colour,.85)
+        a.impact(kind==='emp'?.55:.25)
+      }
+      if(kind==='dice'||kind==='breaker'||kind==='assembly')
+        fx.burst(at,1,kind==='assembly'?0xffce52:0x68ffff)
+      if(kind==='magnet')fx.spray(at,.8,0xffbb60,25)
+    }
+    if(cue.finish && cue.elapsed>=1.7)return cue.finish()
+    if(cue.elapsed>2.8)cue=null
+  }
+  const routeActors={0:'dig',8:'detective',9:'janitor',10:'vane'}
+  function stageActors(dt,p){
+    const actor=crew[routeActors[d.step]]
+    if(actor && actor!==a.host()&&!actor.fall&&!actor.defeated&&dist(actor,p)<24){
+      actor.patrolEnd??=spot(actor.spawn,2.4,1.3,site())
+      const elapsed=a.time()-enteredAt
+      const end=(d.step===10?elapsed>1.3:elapsed%8>3.5)?actor.patrolEnd:actor.spawn
+      walkTo(actor,end,dt,1.05)
+    }
+    if(d.step===18){
+      for(const guard of [crew.guard,crew.loyal]){
+        if(!guard.defeated&&!guard.fall&&guard!==a.host()){
+          guard.retreat??=spot(guard.spawn,3.8,Math.PI,site())
+          walkTo(guard,guard.retreat,dt,1.7)
+        }
+      }
+    }
+  }
+  function walkTo(actor,to,dt,speed){
+    const d=dist(actor,to)
+    if(d<.12)return a.walk(actor,0,0,dt)
+    const rate=Math.min(speed,d/dt)/d
+    a.walk(actor,(to.x-actor.x)*rate,(to.z-actor.z)*rate,dt)
+  }
+  function tick(dt){
+    if(dt<=0)return
+    const h=a.host(),t=a.time()
+    if(h!==hero&&!h.machine){
+      if(a.fighting()&&!a.ride())heatTime+=dt
+      if(heavy())a.drain(dt*7)
+      if(heatTime>=180&&a.available()&&!a.ride()){h.linkOffline=t+45;a.release();heatTime=0;tip('Servos burned out • Q a fresh host')}
+    }
+    warning.visible=false
+    if(!a.available()){shot=null;return}
+    performCue(dt)
+    stageActors(dt,h)
+    if(cue?.kind==='assembly')return
+    if(!arrived && arrivalLines[d.step] && dist(h,site())<14)live(arrivalLines[d.step])
+    if(d.step===12&&dist(a.player(),sites[3])>80)return escape()
+    if(d.step===17&&opposition[17].every(pinned))return confrontKael(true)
+    const ids=opposition[d.step]||[]
+    if(!ids.length||a.ride()||dist(h,site())>17||d.step===1&&(exposed()||h.role==='Officer')||
+        d.step===15&&ids.includes(unit())||d.step===18&&d.emp&&crew.kael.dazed>t){shot=null;return}
+    if(d.step===18&&!pinned('kael')){
+      const k=crew.kael,range=dist(k,h)
+      if(range>1.8&&range<13&&a.open(k,h,.4))a.steer(k,(h.x-k.x)*dt*2.7/range,(h.z-k.z)*dt*2.7/range)
+    }
+    if(!shot&&t>nextFire){
+      attacker=ids.map(id=>crew[id]).find(o=>!pinned(o.jade)&&a.open(o,h,.1))
+      if(!attacker)return
+      attacker.g.rotation.y=Math.atan2(attacker.x-h.x,attacker.z-h.z)
+      shot={x:h.x,z:h.z,at:t+1.35}
+      fx.burst(attacker,2,0xff653e)
+    }
+    if(!shot)return
+    warning.visible=true
+    warning.position.set(shot.x,.15,shot.z)
+    if(t>=shot.at){
+      if(!pinned(attacker.jade)){
+        fx.burst(shot,1,0xff5026)
+        if(dist(h,shot)<1.5)a.hit(heavy()?5:15,attacker)
+      }
+      shot=null
+      nextFire=t+1.75
+    }
+  }
+  function status(text){
+    const h=a.host()
+    text('identity',h===hero?(exposed()?'VEX-9  /  CORE':'THE JADE PISTON'):'VEX-9  /  '+(h.name||h.role))
+    text('money',data.cash.toLocaleString(language === 'pl' ? 'pl-PL' : 'en-US')+' SCRAP')
+    text('inbox','[P] SCRAP-NET')
+    if(a.atHome()){
+      text('chapter','SAFEHOUSE  •  L JOURNAL')
+      text('case','Wrench-Monkey’s Loft')
+      text('task',h.altitude>0?'Take the lift down to the garage':'Exit the garage to follow the gold marker')
+      return
+    }
+    if(!a.available())return
+    text('chapter',(chapter()===6?'FREE ROAM':'CH '+(chapter()+1)+' / 6')+'  •  L JOURNAL')
+    text('case',chapters[chapter()])
+    text('task',a.ride()&&d.step!==3?'Drive to the marker • F to exit':objective().hint)
+    text('district',regions[district()])
+    if(h!==hero&&!h.machine)text('vitals','SHELL '+Math.ceil(a.hull())+'   LINK '+Math.floor(a.energy())+'   '+(heavy()?'DRAIN':Math.floor(heatTime/1.8)+(language==='pl'?'% PRZEGRZANIA':'% HEAT')))
+    if(warning.visible)text('broadcast',attacker.name+' • Move out of the red ring')
+  }
+  function enemies(){
+    if(!a.available()||cue?.kind==='assembly'||dist(a.host(),site())>18)return []
+    return (opposition[d.step]||[]).filter(id=>!pinned(id)||id==='kael').map(id=>crew[id])
+  }
+  return {objective,goal,act,enemies,eject:a.eject,linked,down,tick,status,journal,market,restore,exposed,heavy,appearance,crew,sites,
+    present,render:(t,i,pixels,age)=>sceneId&&film(sceneId,t,i,pixels,age),playing:()=>!!sceneId,
+    replay:()=>play('slag',opening),target,chapter,
+    allowed:o=>o===target()||!!o.jade&&present(o)&&!['kael','torq','tweak'].includes(o.jade)&&
+      (!Object.values(targets).includes(o.jade)||d.step>Number(Object.keys(targets).find(id=>targets[id]===o.jade))),
+    shrine:()=>sites[district()]}
+}

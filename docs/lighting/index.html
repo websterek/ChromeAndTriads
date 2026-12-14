@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kairo at night • Lighting comparison</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0b141f;color:#e3edf2;font:16px/1.5 system-ui,sans-serif;margin:0 auto;width:min(1280px,94vw);padding:3vh 0}
+h1{font-size:clamp(22px,4vw,36px);line-height:1.15;margin:0}
+p{color:#bacbd6;margin:10px 0}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:18px 0}
+button{color:inherit;border:1px solid #63727f;background:#172534;padding:.55em .9em;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#ade1db;color:#0b1720}
+:focus-visible{outline:3px solid #ffcc78;outline-offset:3px}
+figure{margin:0;position:relative;max-width:1280px;--split:50%;aspect-ratio:1280/713}
+img{position:absolute;width:100%;height:100%;image-rendering:pixelated}
+#original{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+figure::after{content:'';position:absolute;top:0;left:var(--split);height:100%;width:2px;background:#ffe1a1;pointer-events:none}
+label{display:flex;align-items:center;gap:18px;margin-top:12px}
+input{flex:1;accent-color:#ffc674;cursor:ew-resize}
+</style>
+<h1>Kairo at night</h1>
+<p>Choose a view and drag the slider to compare the two renders. Traffic, rain and animated objects can differ between captures.</p>
+<nav aria-label="View"></nav>
+<figure><img id="updated" alt="Updated"><img id="original" alt="Previous"></figure>
+<label>Previous<input type="range" min="0" max="100" value="50" aria-label="Amount of previous image visible">Updated</label>
+<p id="detail" aria-live="polite"></p>
+<script>
+const views=[
+ ['roof0','Roof  ·  28.8 m','Look at the roof surface under Vale and the haze over the streets below.'],
+ ['roof5','Roof  ·  9.2 m','The roof finish covers the slab, with machinery and tower supports kept below the deck.'],
+ ['city','Street','Compare the road shadows, colored light around the awning and transitions on the pavement.'],
+ ['air','Flight','Cyan arcs mark the street below the Talon. Traffic can pass over the marker.']
+]
+const nav=document.querySelector('nav'),slider=document.querySelector('input')
+slider.oninput=()=>document.querySelector('figure').style.setProperty('--split',slider.value+'%')
+for(const [id,title,caption] of views){
+ const b=document.createElement('button')
+ b.textContent=title
+ b.onclick=()=>{
+  for(const other of nav.children)other.setAttribute('aria-pressed',String(other===b))
+  document.querySelector('#original').src='before-'+id+'.png'
+  document.querySelector('#updated').src='after-'+id+'.png'
+  document.querySelector('#detail').textContent=caption
+ }
+ nav.append(b)
+}
+nav.firstElementChild.click()
+</script>
+</html>

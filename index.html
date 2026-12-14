@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Neon Syndicate — Ghost Signal</title>
+  </head>
+  <body>
+    <div id="cover">
+      <div class="brand">
+        <div id="city-title" class="overtitle">NIGHT CREW　 /　 KAIRO • 09</div>
+        <h1 id="game-title">NEON<br /><span>SYNDICATE</span></h1>
+        <div id="episode" class="episode">GHOST SIGNAL</div>
+        <nav>
+          <button id="begin">New Game</button>
+          <button id="new-game" hidden>New Game</button>
+          <button id="saved-games" hidden>Saved Games</button>
+          <button id="extras">Extras</button>
+          <button id="options">Settings</button>
+        </nav>
+      </div>
+      <button id="language" type="button" lang="pl">Polski</button>
+      <div id="bootline" class="bootline">↑ ↓ MOVE　 <span>◆</span>　 ENTER SELECT　 <span>◆</span>　 ESC CLOSE</div>
+    </div>
+    <div id="league" hidden>
+      <b id="score"></b><span id="league-help">FIRST TO 3　 /　 WASD MOVE　 SPACE DASH　 ESC LEAVE</span>
+    </div>
+    <div id="photo-help" hidden>WASD Pan　 Wheel Zoom　 F Filter　 Q/E Light　 P Pose　 Enter PNG　 Esc Close</div>
+    <div id="hud" hidden>
+      <div id="altitude-cues" aria-hidden="true"></div>
+      <div id="optic" hidden>
+        <div class="optic-ring"></div>
+        <div class="optic-panel"><b>STARFALL</b> <span id="optic-range"></span><small id="optic-guide"></small></div>
+      </div>
+      <div id="getaway" class="hostile" hidden></div>
+      <div id="hurt-edge" hidden></div><div id="hurt-report" hidden></div><div id="body-tag" hidden></div>
+      <div id="danger0" class="hostile" hidden></div><div id="danger1" class="hostile" hidden></div><div id="danger2" class="hostile" hidden></div><div id="danger3" class="hostile" hidden></div><div id="danger4" class="hostile" hidden></div><div id="danger5" class="hostile" hidden></div>
+      <header>
+        <svg width="42" height="42" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">
+          <path d="M1 3h2v2h2v2h2V2h2v5h2V5h2V3h2v4h-1v6H2V7H1zm3 6v2h8V9h-2v1H6V9z M5 14h6v1H5z"/>
+        </svg>
+        <div>
+          <b id="game-logo">NEON <em>SYNDICATE</em></b
+          ><small id="identity"></small>
+        </div>
+      </header>
+      <div id="bars"><span>✚</span><i id="hp"></i><span>ϟ</span><i id="link"></i></div>
+      <div id="vitals"></div>
+      <section id="objective">
+        <small id="chapter"></small>
+        <strong id="case"></strong>
+        <div id="task"></div>
+        <small id="parcel"></small>
+      </section>
+      <aside id="balance-panel">
+        <div id="clock"></div>
+        <div class="balance"><span id="money"></span><span id="payout" hidden></span></div>
+        <div id="progress"></div>
+        <div id="loadout"></div>
+        <div id="stars"></div>
+        <div id="inbox"></div>
+      </aside>
+      <div id="radar">
+        <canvas width="400" height="400" id="mini"></canvas>
+        <div id="race-strip" hidden>
+          <div><strong id="race-rank"></strong><span id="race-time"></span></div>
+          <div id="race-gate"></div>
+          <div class="grid-line"><span id="race-you">▲ You</span><span>● Zip</span><span>● Rill</span></div>
+          <div id="race-best"></div>
+        </div>
+        <div id="district"></div>
+      </div>
+      <div id="actions"></div>
+      <div id="curiosity" hidden>?</div>
+      <div id="mentor" hidden>
+        <div aria-live="polite">
+          <div id="mentor-step"></div>
+          <div id="mentor-title"></div>
+          <div id="mentor-body"></div>
+        </div>
+        <div class="mentor-buttons"><button id="mentor-skip"></button><button id="mentor-next"></button></div>
+      </div>
+      <div id="dash" hidden>
+        <div class="dash-top"><strong id="drive-speed"></strong><small>KM/H</small><span id="drive-car"></span></div>
+        <div class="charge-bar"></div>
+        <div class="dash-row"><span id="drive-mode"></span><span id="drive-power"></span></div>
+        <div id="drive-hint"></div>
+      </div>
+      <div id="split" hidden></div>
+      <div id="race-launch" hidden>
+        <div><small id="race-launch-route"></small><strong id="race-launch-title"></strong></div>
+        <canvas id="race-launch-map" width="144" height="74" aria-hidden="true"></canvas>
+        <div id="race-launch-state" role="status"></div>
+        <div id="race-launch-lamps" aria-hidden="true"><i></i><i></i><i></i></div>
+        <small id="race-launch-rules"></small>
+      </div>
+      <div id="job-handoff" hidden><span id="job-handoff-icon" aria-hidden="true"></span><div><strong id="job-handoff-title"></strong><small id="job-handoff-brief"></small></div></div>
+      <div id="pursuit-hud" hidden><strong id="pursuit-stage"></strong><div id="pursuit-layers"></div><small id="pursuit-hint"></small></div>
+      <div id="pace-note" hidden><span id="pace-direction"></span><span id="pace-call"></span></div>
+      <div id="broadcast"></div>
+      <div id="comms" hidden aria-live="polite"><i></i><strong></strong><span></span></div>
+      <div id="prompt"></div>
+      <div id="target">
+        <div>◆</div>
+        <span></span>
+      </div>
+      <div id="scan">
+        <div id="locks"></div>
+        <div id="specimen"></div>
+        <div id="scanner"></div>
+      </div>
+      <div id="unlock" role="status" hidden></div>
+      <div id="message"></div>
+      <div id="flash"></div>
+    </div>
+    <div id="cinema" hidden>
+      <div id="take"></div>
+      <article aria-live="polite">
+        <div id="speaker-art"></div>
+        <strong id="speaker"></strong>
+        <p id="speech"></p>
+        <small id="cinema-help">CLICK OR SPACE TO CONTINUE　 /　 ESC TO SKIP</small>
+      </article>
+    </div>
+    <div id="underpass" hidden></div>
+    <div id="shutdown" hidden role="alertdialog" aria-modal="true" tabindex="-1"
+         aria-labelledby="loss-title" aria-describedby="loss-cause loss-history loss-job loss-cost loss-balance">
+      <div class="impact-strip" aria-hidden="true">
+        <strong id="impact-label"></strong><span id="impact-cause"></span>
+      </div>
+      <div class="loss-readout">
+        <div class="loss-meta"><span id="loss-title"></span><span id="loss-place"></span></div>
+        <svg class="loss-word" viewBox="0 0 83 14" role="img" aria-label="OFFLINE" fill="currentColor">
+          <path fill-rule="evenodd" d="M2 0H9V2H11V12H9V14H2V12H0V2H2ZM4 3V11H7V3Z"/>
+          <path id="loss-f" d="M13 0H23V3H17V6H22V9H17V14H13Z"/>
+          <use href="#loss-f" x="12"/>
+          <path d="M37 0H41V11H47V14H37Z M49 0H57V3H55V11H57V14H49V11H51V3H49Z
+                   M59 0H63V3H65V6H67V0H70V14H66V11H64V8H62V14H59Z
+                   M72 0H83V3H76V5.5H82V8.5H76V11H83V14H72Z"/>
+        </svg>
+        <svg class="loss-pulse" viewBox="0 0 600 32" aria-hidden="true">
+          <path d="M0 16H62L67 12L72 16H86L92 26L99 2L106 30L113 16H148L154 10L160 16H596"
+                fill="none" stroke="currentColor" stroke-width="2"/>
+          <rect x="592" y="12" width="8" height="8" fill="currentColor"/>
+        </svg>
+        <div id="loss-cause"></div>
+        <div id="loss-history"></div>
+        <div id="loss-job"></div>
+        <div class="loss-ledger"><span id="loss-cost"></span><span id="loss-balance"></span></div>
+        <button id="respawn" type="button" disabled></button>
+      </div>
+    </div>
+    <div id="coach" hidden>
+      <canvas id="skyline" width="640" height="300"></canvas>
+      <div id="coach-sign"></div>
+      <div id="coach-talk"><strong>MARA　 /　 KAIRO 09</strong><p id="coach-line"></p><small id="coach-help"></small></div>
+    </div>
+    <dialog id="panel" aria-labelledby="menu-title"></dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
