@@ -16,7 +16,7 @@ export const pursuits = [
     type: 'Ghost Freight',
     road: streets[3].points.slice().reverse(),
     route: 'North from Foundry Circle • Weaving drone',
-    speed: 10.5,
+    speed: 10,
     layers: 6,
     reward: 850,
     weave: true,
@@ -41,7 +41,7 @@ export function pursue(job, car, dt) {
   if (!job.progress) {
     if (!car || car.flying || level(car) > 0 || dist(car, target) > 6) return
     job.progress = 24
-    job.limit = (road.length - 12 - job.progress) / job.speed + (job.weave ? 5 : 0)
+    job.limit = (road.length - 12 - job.progress) / job.speed + (job.weave ? 12 : 0)
   }
   job.shield = Math.max(0, job.shield - dt)
   job.progress = Math.min(road.length - 12, job.progress + job.speed * dt)

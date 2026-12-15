@@ -1,6 +1,6 @@
 import { signTexture } from './signPaint.js'
 import { gameplayView } from './viewBounds.js'
-import {surfaceMesh} from './layout.js'
+import { closedRampEdges, surfaceMesh } from './layout.js'
 import { StreetPaint, finishType as surface, paintSurface } from './surfacePaint.js'
 import { groundPaint, groundTileMetres } from './groundPaint.js'
 import { foundation, tier,deckHeights } from './exteriors.js'
@@ -314,8 +314,9 @@ function building(x, z, id, sx = 1, sz = 1, kind = 0, turn = 0) {
       if (u) panes.push({ u, start, end: parts.length })
     }
     const awning = oldTown?2.45:arcade?2.1:exchange ? .9:1.35
-    box(0,3.67,9.9,19.7,oldTown ? .48:.3,awning,oldTown?'#425454':ink)
-    box(0,3.77,9.91+awning/2,19.56,arcade ? .21:.08,.04,oldTown?plan.lamp:accent)
+    const awningWidth=j%2 ? 19.8-awning-.04 : 19.7
+    box(0,3.67,9.9,awningWidth,oldTown ? .48:.3,awning,oldTown?'#425454':ink)
+    box(0,3.77,9.91+awning/2,awningWidth-.14,arcade ? .21:.08,.04,oldTown?plan.lamp:accent)
     box(0, 5.8, 9.9, 19.7, 0.1, 0.1, accent)
     box(0, 1.65, 9.8, 2.5, 3.3, 0.28, ink)
     box(0, 1.6, 9.96, 2.2, 3.2, 0.08, accent)
@@ -480,6 +481,8 @@ const road = new T.ShaderMaterial({
     shorelineMap: { value: waterMask },
     paths: { value: paths },
     groundPaint: { value: groundPaint() },
+    rampEdges: { value: closedRampEdges.map(({route,width,from,to})=>new T.Vector4(route,width,from,to)) },
+    freightRaised: { value: 0 },
     clock: { value: 0 },
     weatherHaze: { value: 0 },
     snowCover: { value: 0 },
@@ -495,7 +498,8 @@ const road = new T.ShaderMaterial({
  void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
   fragmentShader: `varying vec3 p;
  uniform sampler2D paths,shorelineMap,streetMap,groundPaint;
- uniform float clock,weatherHaze,snowCover;
+ uniform float clock,weatherHaze,snowCover,freightRaised;
+ uniform vec4 rampEdges[${closedRampEdges.length}];
  uniform vec4 bazaar;
  uniform vec3 viewRay;
  uniform vec4 lamps[16],beams[12];
@@ -666,6 +670,25 @@ const road = new T.ShaderMaterial({
  }
  // Clear the city curb up to the shared shoulder at a highway entrance.
  col=mix(asphalt,col,mix(cityPaint,1.,smoothstep(0.,.65,joined)));
+ // Terminate paint before the low slab. The apron and hazard bars stay at
+ // street height, while the ramp above keeps its own uninterrupted lane.
+ if(edge<.12 && uv.y>24. && uv.y<190.){
+   float bend=14.*sin(uv.y*.023)-5.*sin(uv.y*.055);
+   for(int i=0;i<${closedRampEdges.length};i++){
+     vec4 ramp=rampEdges[i];
+     if(uv.y<ramp.z || uv.y>ramp.w)continue;
+     if(ramp.x==160. && freightRaised>.01 && abs(uv.y-102.)<6.)continue;
+     float shoulder=abs(uv.x-ramp.x-bend)-ramp.y;
+     if(shoulder>2.65)continue;
+     float finish=smoothstep(ramp.z,ramp.z+.38,uv.y)*(1.-smoothstep(ramp.w-.38,ramp.w,uv.y));
+     float apron=(1.-smoothstep(1.75,2.65,shoulder))*finish;
+     vec3 concrete=vec3(.055,.067,.079)*(1.+repairTone*.7+(material.r-.5)*fineDetail*.8);
+     col=mix(col,concrete,apron);
+     float bars=step(.49,fract((uv.y+shoulder)*1.1));
+     if(shoulder>-.07 && shoulder<.72)col=mix(col,mix(vec3(.026,.029,.035),vec3(.68,.4,.11),bars),finish);
+     if(abs(shoulder-1.6)<paintWidth)col=mix(col,vec3(.47,.45,.36),finish*.92);
+   }
+ }
  float radius=length(uv);
  if(radius<13.){
  col=mix(vec3(.016,.022,.042),col,smoothstep(11.,13.,radius));
@@ -811,6 +834,7 @@ export function cull(p, vista = 0, dt = 0, y = p.altitude || 0, view = camera, s
   scene.fog.far = skylinePadding + 98 + 52 * vista - density * 31
   road.uniforms.weatherHaze.value=density
   road.uniforms.snowCover.value=snow
+  road.uniforms.freightRaised.value=drawbridge.rise
   view.getWorldDirection(road.uniforms.viewRay.value)
   let closest = 38
   const pool = road.uniforms.bazaar.value
@@ -1020,51 +1044,73 @@ export function robotModel(role, v, look, lens = '') {
   const size = shellUnit
   const metal = '#637aa1',
     white = '#deffff'
+  const shell=(fill)=> (x,y,z,w,h,d,c)=>fill(2*x,2*y,2*z,2*w,2*h,2*d,c)
   // Shell, battery and exposed hydraulic spine
-  g.add(
-    voxels(size, (f) => {
-      f(-3, 9, -2, 6, 9, 4, ink)
-      f(-4, 9, -2, 8, 2, 4, steel)
-      f(-4, 12, -3, 8, 5, 6, plate)
-      f(-3, 11, -2, 6, 1, 4, metal)
-      for (let s of [-1, 1]) {
-        f(s === 1 ? 3 : -4, 12, -3, 1, 4, 6, dark)
-        f(s === 1 ? 2 : -3, 16, -3, 1, 1, 6, white)
-        f(s === 1 ? 1 : -3, 13, -4, 2, 1, 1, trim)
+  function torso(f) {
+    f(-3, 9, -2, 6, 9, 4, ink)
+    f(-4, 9, -2, 8, 2, 4, steel)
+    f(-4, 12, -3, 8, 5, 6, plate)
+    f(-3, 11, -2, 6, 1, 4, metal)
+    for (let s of [-1, 1]) {
+      f(s === 1 ? 3 : -4, 12, -3, 1, 4, 6, dark)
+      f(s === 1 ? 2 : -3, 16, -3, 1, 1, 6, white)
+      f(s === 1 ? 1 : -3, 13, -4, 2, 1, 1, trim)
+    }
+    f(-2, 17, -2, 4, 2, 4, metal)
+    f(-3, 12, 3, 6, 5, 1, ink)
+    f(-2, 13, 4, 4, 1, 1, trim)
+    if (outfit) {
+      // Everyday jackets with a folded collar, pockets or a cross-body strap.
+      f(-4, 16, -3, 8, 2, 6, plate)
+      f(-3, 15, 3, 6, 2, 1, plate)
+      f(-1, 11, -4, 1, 6, 1, steel)
+      if (v % 3 === 0) {
+        for (let i = 0; i < 7; i++) f(i - 3, 16 - i, -4, 1, 2, 1, dark)
+        f(2, 9, -4, 3, 3, 4, '#715148')
+      } else if (v % 3 === 1) f(-4, 16, -4, 8, 2, 8, trim)
+      else for (const x of [-4, 1]) f(x, 12, -4, 3, 2, 1, plate)
+    } else if (boss) {
+      if(look){
+        f(-4,10,-3,8,2,6,plate)
+        f(-4,16,-4,8,2,8,trim)
+        f(-1,11,-4,1,5,1,steel)
+        for(const x of [-4,1]) f(x,12,-4,3,2,1,plate)
       }
-      f(-2, 17, -2, 4, 2, 4, metal)
-      f(-3, 12, 3, 6, 5, 1, ink)
-      f(-2, 13, 4, 4, 1, 1, trim)
-      if (outfit) {
-        // Everyday jackets with a folded collar, pockets or a cross-body strap.
-        f(-4, 16, -3, 8, 2, 6, plate)
-        f(-3, 15, 3, 6, 2, 1, plate)
-        f(-1, 11, -4, 1, 6, 1, steel)
-        if (v % 3 === 0) {
-          for (let i = 0; i < 7; i++) f(i - 3, 16 - i, -4, 1, 2, 1, dark)
-          f(2, 9, -4, 3, 3, 4, '#715148')
-        } else if (v % 3 === 1) f(-4, 16, -4, 8, 2, 8, trim)
-        else for (const x of [-4, 1]) f(x, 12, -4, 3, 2, 1, plate)
-      } else if (boss) {
-        if(look){
-          f(-4,10,-3,8,2,6,plate)
-          f(-4,16,-4,8,2,8,trim)
-          f(-1,11,-4,1,5,1,steel)
-          for(const x of [-4,1]) f(x,12,-4,3,2,1,plate)
-        }
-        f(-3, 15, 4, 6, 1, 1, cyan)
-        for (let x of [-3, -1, 2]) f(x, 16, 4, 1, 1, 1, cyan)
-      } else if (cop) {
-        f(-3, 14, 4, 3, 2, 1, pink)
-        f(0, 14, 4, 3, 2, 1, cyan)
-      } else if (fast) {
-        f(-4, 11, 3, 8, 7, 3, gold)
-        f(-4, 15, 3, 8, 1, 3, ink)
-        f(-1, 11, 6, 2, 7, 1, ink)
-      } else if (med) f(-1, 12, 4, 2, 4, 1, pink)
-      else for (let y of [12, 14, 16]) f(-2, y, 4, 4, 1, 1, metal)
-    }),
-  )
+      f(-3, 15, 4, 6, 1, 1, cyan)
+      for (let x of [-3, -1, 2]) f(x, 16, 4, 1, 1, 1, cyan)
+    } else if (cop) {
+      f(-3, 14, 4, 3, 2, 1, pink)
+      f(0, 14, 4, 3, 2, 1, cyan)
+    } else if (fast) {
+      f(-4, 11, 3, 8, 7, 3, gold)
+      f(-4, 15, 3, 8, 1, 3, ink)
+      f(-1, 11, 6, 2, 7, 1, ink)
+    } else if (med) f(-1, 12, 4, 2, 4, 1, pink)
+    else for (let y of [12, 14, 16]) f(-2, y, 4, 4, 1, 1, metal)
+  }
+  const body = outfit ? voxels(size,torso) : voxels(unit, (f) => {
+    torso(shell(f))
+    for (let i = 0; i < 4; i++) f(-5 + i * 3, 21, -6, 2, 2, 2, i === v ? trim : metal)
+    for (const s of [-1, 1]) {
+      const x = s > 0 ? 5 : -9
+      if (med || eng) {
+        f(x, 19, 6, 4, 16, 6, ink)
+        f(x, 21, 6, 4, 11, 6, med ? cyan : gold)
+        f(x, 25, 6, 4, 2, 6, white)
+        f(x + 1, 35, 7, 2, 2, 3, metal)
+      } else if (fast || role === 'Scout') {
+        for (let i = 0; i < 7; i++) f(s * (6 + i), 25 + i, 7 + i, 2, 4, 3, i % 3 === 0 ? trim : plate)
+      }
+      f(x, 24, -7, 4, 9, 2, ink)
+      for (let j = 0; j < 4; j++) f(x, 25 + 2 * j, -8, 3, 1, 1, j === 3 ? trim : metal)
+    }
+    if (boss) {
+      f(-9, 32, -8, 18, 4, 16, '#b71250')
+      f(-10, 34, -8, 20, 2, 16, '#ff4266')
+      f(-3, 33, -9, 6, 2, 1, gold)
+    }
+  })
+  g.add(body)
   for (let side of [-1, 1]) {
     let leg = new T.Group(),
       arm = new T.Group()
@@ -1073,11 +1119,12 @@ export function robotModel(role, v, look, lens = '') {
       voxels(size, (f) => {
         f(-1, -5, -1, 2, 5, 2, metal)
         f(-2, -3, -2, 4, 3, 4, dark)
-        f(-2, -5, -2, 4, 2, 4, steel)
+        f(-2, -4, -2, 4, 1, 4, steel)
       }),
     )
     let shin = voxels(size, (f) => {
-      f(-2, -4, -2, 4, 4, 4, plate)
+      f(-2, -4, -2, 4, 3, 4, plate)
+      f(-2, -1, -2, 4, 1, 4, steel)
       f(-2, -5, -3, 4, 2, 5, ink)
       f(-1, -3, 2, 2, 1, 1, trim)
     })
@@ -1103,7 +1150,7 @@ export function robotModel(role, v, look, lens = '') {
     arm.add(hand)
     g.add(leg, arm)
   }
-  const head = voxels(size, (f) => {
+  function face(f) {
     f(-4, 0, -3, 8, 6, 6, plate)
     f(-3, 6, -3, 6, 1, 6, metal)
     f(-4, 1, -4, 8, 4, 1, ink)
@@ -1135,40 +1182,38 @@ export function robotModel(role, v, look, lens = '') {
         f(-2, 2, 4, 4, 2, 1, pink)
       }
     }
-  })
-  // Half-pitch chips, optical hardware and equipment keep each job readable at close range.
+  }
+  // Author accessories on the finer grid, then extract the exterior once.
   const detail = unit
   if (outfit) {
     const hat = outfit[2]
-    if (hat === 'cap') {
-      head.add(voxels(detail, f => {
+    const head=voxels(detail, f=>{
+      face(shell(f))
+      if (hat === 'cap') {
         f(-9, 11, -7, 18, 4, 14, plate)
         f(-8, 10, -12, 16, 2, 6, dark)
         f(-2, 12, -8, 4, 2, 1, trim)
-      }))
-    } else if (hat === 'phones') {
-      head.add(voxels(detail, f => {
+      } else if (hat === 'phones') {
         f(-10, 14, -2, 20, 2, 4, dark)
         for (const x of [-11, 9]) {
           f(x, 6, -2, 2, 9, 4, dark)
           f(x-1, 3, -4, 4, 8, 8, plate)
           f(x-1, 6, -4, 4, 2, 8, trim)
         }
-      }))
-    } else if (hat === 'beanie') {
-      head.add(voxels(detail, f => {
+      } else if (hat === 'beanie') {
         f(-9, 10, -7, 18, 3, 14, dark)
         f(-8, 13, -6, 16, 3, 12, plate)
         f(-6, 16, -5, 12, 2, 10, plate)
         f(-2, 18, -2, 4, 3, 4, trim)
-      }))
-    }
+      }
+    })
     head.position.y = 18 * size
     g.add(head)
     shade(g, 2.7, 2)
     return g
   }
-  const headGear = voxels(detail, (f) => {
+  const head = voxels(detail, (f) => {
+    face(shell(f))
     for (const s of [-1, 1]) {
       const x = s > 0 ? 8 : -11
       f(x, 3, -3, 3, 7, 8, ink)
@@ -1232,29 +1277,6 @@ export function robotModel(role, v, look, lens = '') {
       f(5, 19, -1, 3, 3, 3, gold)
     }
   })
-  head.add(headGear)
-  const kit = voxels(detail, (f) => {
-    for (let i = 0; i < 4; i++) f(-5 + i * 3, 21, -6, 2, 2, 2, i === v ? trim : metal)
-    for (const s of [-1, 1]) {
-      const x = s > 0 ? 5 : -9
-      if (med || eng) {
-        f(x, 19, 6, 4, 16, 6, ink)
-        f(x, 21, 6, 4, 11, 6, med ? cyan : gold)
-        f(x, 25, 6, 4, 2, 6, white)
-        f(x + 1, 35, 7, 2, 2, 3, metal)
-      } else if (fast || role === 'Scout') {
-        for (let i = 0; i < 7; i++) f(s * (6 + i), 25 + i, 7 + i, 2, 4, 3, i % 3 === 0 ? trim : plate)
-      }
-      f(x, 24, -7, 4, 9, 2, ink)
-      for (let j = 0; j < 4; j++) f(x, 25 + 2 * j, -8, 3, 1, 1, j === 3 ? trim : metal)
-    }
-    if (boss) {
-      f(-9, 32, -8, 18, 4, 16, '#b71250')
-      f(-10, 34, -8, 20, 2, 16, '#ff4266')
-      f(-3, 33, -9, 6, 2, 1, gold)
-    }
-  })
-  g.children[0].add(kit)
   if (boss) {
     const sash = voxels(detail, (f) => {
       for (let j = 0; j < 18; j++)
@@ -1323,7 +1345,7 @@ export function stride(o, speed, dt) {
   const torso = o.g.children[0],
     head = o.g.children[5]
   if (o.hero) {
-    const sash = torso.children[1]
+    const sash = torso.getObjectByName('scarf')
     sash.rotation.x = 0.22 * Math.sin(o.phase * 1.6) - 0.54 * b
     sash.rotation.y = 0.24 * Math.cos(o.phase)
   }
@@ -2212,12 +2234,11 @@ for (let i = 0; i < 32; i++) {
   }
 }
 finish(gate)
-const barges = [], bargeCover = []
+const barges = []
 for (let k = 0; k < bargeCount; k++) {
   const boat = new T.Group()
   scene.add(boat)
   barges.push(boat)
-  bargeCover.push({g:boat})
   box(0, 0.35, 0, 8, 0.64, 3, ink)
   box(0, 0.7, 0, 7, 0.21, 2.8, cyan)
   box(-1.9, 1.49, 0, 2, 1.6, 2.4, steel)
@@ -2356,7 +2377,7 @@ for (let route of viaducts) {
       add(geom, c, x, y, 0,0,pattern)
     }
     const rail = route === 0 ? cyan : pink
-    deckBox(0, -0.31, 11.8, 0.62, 2.01, '#233044',surface.asphalt)
+    deckBox(0, -0.31, 11.8, 0.62, 2, '#233044',surface.asphalt)
     deckBox(0, 0.01, 11.4, 0.02, 0.055, ink)
     for (const s of [-1, 1]) {
       deckBox(1.48 * s, 0.012, 1.58, 0.021, 1.995, '#1b263b',surface.asphalt)
@@ -2389,10 +2410,10 @@ for (let route of viaducts) {
     }
     for (let side of [-1, 1]) {
       if (opening(route, z + 1, side)) continue
-      deckBox(side * 5.72, 0.35, 0.34, 0.82, 2.02, steel)
-      deckBox(side * 5.72, 0.8, 0.42, 0.13, 2.02, route === 0 ? cyan : pink)
-      deckBox(side * 4.85, 0.02, 0.1, 0.036, 2.01, gold)
-      deckBox(side * 0.16, 0.02, 0.09, 0.036, 2.01, '#ffc554')
+      deckBox(side * 5.72, 0.35, 0.34, 0.82, 2, steel)
+      deckBox(side * 5.72, 0.8, 0.42, 0.13, 2, route === 0 ? cyan : pink)
+      deckBox(side * 4.85, 0.02, 0.1, 0.036, 2, gold)
+      deckBox(side * 0.16, 0.02, 0.09, 0.036, 2, '#ffc554')
       if (z % 6 === 1) deckBox(side * 2.6, 0.02, 0.1, 0.036, 1.65, '#94bbd2')
       if (z % 14 === 1) {
         box(side * 5.6, 1.5, 0, 0.27, 2.9, 0.27, dark)
@@ -2457,14 +2478,14 @@ export function buildCrossings() {
             strip(0, 0.01, w, 0.02, i % 2 ? '#845448' : '#724342', 0.36, -0.8 + i * 0.4,surface.timber)
         } else {
           strip(0, 0.02, 0.12, 0.04, gold, 1.3)
-          strip(0, 0.01, w, 0.02, ink, 0.05)
+          strip(0, 0.009, w, 0.018, ink, 0.05)
         }
         for (const sign of [-1, 1]) {
           strip(sign * (rail + 0.08), 0.29, 0.16, 0.68, steel)
           strip(sign * (rail + 0.08), 0.66, 0.2, 0.08, span.color)
           strip(sign * (w / 2 - 0.28), 0.04, 0.16, 0.05, span.color, route === 160 ? 0.92 : 2)
           if (route === 80) strip(sign * 3.76, 0.02, 1.04, 0.04, '#1f565d')
-          if (route === 160) for (const d of [-1, 1]) strip(sign * 2 + d * 0.42, 0.02, 0.24, 0.04, ink)
+          if (route === 160) for (const d of [-1, 1]) strip(sign * 2 + d * 0.42, 0.017, 0.24, 0.034, ink)
           if (z % 6 === 0) strip(sign * (rail + 0.08), 0.8, 0.24, 0.32, '#fff6b8', 0.24)
         }
       }
@@ -2525,14 +2546,10 @@ export function showDeck(p, reach=0) {
   }
 }
 
-function* landmarkCover(sites){
-  for(const s of sites){
-    yield s
-    if(s.lots)yield* s.lots
-  }
-}
-export function fadeCover(p,y,dt,view,landmarks=[]){
-  buildings.updateCover(view,p,y,dt,[cars,props,fixtures,spans,lots,bargeCover,trainCover,railCover,landmarkCover(landmarks)])
+// Buildings have their own cutaway. Only overhead transport infrastructure
+// and trains use the additional cover pass. Street objects keep their depth.
+export function fadeCover(p,y,dt,view){
+  buildings.updateCover(view,p,y,dt,[spans,trainCover,railCover])
 }
 
 // Beyond the city the same voxel materials are used for cliffs, vegetation and relics.

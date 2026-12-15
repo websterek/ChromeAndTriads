@@ -195,7 +195,8 @@ export function recordDrive(race, car, seconds, gate = false) {
   if (gate) splits.push(seconds)
   if (frames.length && ms === frames.at(-4)) return
   if (!gate && frames.length && ms - frames.at(-4) < 100) return
-  frames.push(ms, Math.round(car.x * 100), Math.round(car.z * 100), Math.round(car.angle * 1000))
+  // Keep the frame identical before and after JSON serialization, which drops negative zero.
+  frames.push(ms, Math.round(car.x * 100) + 0, Math.round(car.z * 100) + 0, Math.round(car.angle * 1000) + 0)
 }
 
 export function validDrive(replay, race, best) {

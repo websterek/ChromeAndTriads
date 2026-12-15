@@ -130,6 +130,22 @@ export function drawDistricts(ctx) {
       ctx.stroke()
     }
   drawWater(ctx)
+  ctx.strokeStyle = '#b98242'
+  ctx.lineWidth = .82
+  ctx.lineCap = 'butt'
+  for(const {route,width,from,to} of closedRampEdges){
+    for(const side of [-1,1]){
+      ctx.beginPath()
+      for(let z=from;z<to;z+=.8){
+        const x=deckX(route,z)+side*(width+.5)
+        if(margin(x,z)<-.7){
+          ctx.moveTo(x,z)
+          ctx.lineTo(deckX(route,z+.68)+side*(width+.5),z+.68)
+        }
+      }
+      ctx.stroke()
+    }
+  }
   ctx.fillStyle = '#050e20'
   for (let b of obstacles) {
     if (Math.max(b.r, b.w, b.d) < 3) continue
@@ -172,6 +188,40 @@ export function deckHeight(z, route) {
 }
 export const deckX = (route, z) => route + bend(z)
 export const deckSlab = route => crossings.has(route) ? .34 : .62
+// Road vehicles need clearance below the slab as well as a connection to
+// its deck. These bands describe the ramp edges that are closed at street level.
+export const closedRampEdges = routes.flatMap(route => {
+  const span = crossings.get(route)
+  const start = span ? 88 : 25
+  const end = span ? 116 : 189
+  const rise = span ? span.height / 10 : .25
+  const width = deckWidth(route, true) / 2 + (span ? .08 : .22)
+  const clearance = (deckSlab(route) + 2.24 - .025) / rise
+  const approach = .025 / rise
+  return clearance * 2 >= end - start
+    ? [{route, width, from:start + approach, to:end - approach}]
+    : [{route, width, from:start + approach, to:start + clearance},
+       {route, width, from:end - clearance, to:end - approach}]
+})
+
+// Allow travel along a ramp or under a high span. Reject only crossings of
+// the low slab's side edges, which cannot join the road at that height.
+export function rampConnection(a,b,deck) {
+  const near=Math.min(a.z,b.z),far=Math.max(a.z,b.z)
+  const left=Math.min(a.x,b.x),right=Math.max(a.x,b.x)
+  for(const {route,width,from,to} of closedRampEdges){
+    if(deck===route || far<from || near>to || left>route+width+19 || right<route-width-19)continue
+    for(const side of [-1,1]){
+      const ax=a.x-deckX(route,a.z)-side*width
+      const bx=b.x-deckX(route,b.z)-side*width
+      if((ax>0)===(bx>0))continue
+      const t=ax/(ax-bx)
+      const z=a.z+(b.z-a.z)*t
+      if(z>=from && z<=to && !(route===160 && drawbridge.rise>.01 && Math.abs(z-102)<6))return false
+    }
+  }
+  return true
+}
 export function rampEntry(x, z, previousZ, foot = false, inset = 0) {
   return routes.find((n) => {
     const h = deckHeight(z, n)

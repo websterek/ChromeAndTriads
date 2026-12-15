@@ -10,13 +10,13 @@ For offline play, run `npm ci` and `npm run build`, then open `dist/Chrome-and-T
 
 [Title screen](docs/zero-day-title.png) · [Opening scene](docs/zero-day-auction.png)
 
-You are Vex-9. Kael-Zero has auctioned off your chassis. Tweak recovered your Ghost-Drive and brought it to the loft above Wrench-Monkey’s. Rest at the bunk, use the upstairs locker, then take the lift to the garage and follow the gold marker to the Digger-Bot at Foundry Docks. Between missions, Continue opens at the loft when the story allows it.
+Vex-9 was the Crimson Circuit’s enforcer in New Kowloon-7, a city of machines built around a wrecked orbital elevator. His lieutenant, Kael-Zero, ambushed him and put his chassis up for auction. Tweak, Vex’s mechanic and longtime friend, saved his Ghost-Drive and brought it to the loft above Wrench-Monkey’s. Rest at the bunk, use the upstairs locker, then take the lift to the garage and follow the gold marker to the Digger-Bot at Foundry Docks. Between missions, Continue opens at the loft when the story allows it.
 
 * **Space** advances dialogue. **Esc** skips the current scene.
 * **WASD** moves. On foot, the legs face the direction of travel while the upper body aims toward the cursor. The cyan tick shows your aim.
 * **Q** starts Neural-Siphon. Select a body with the arrow keys and tap **Space** as the line crosses each cyan band. **R** ejects. A direct bolt purges the exposed Core. A purge costs 20% of your Scrap and any loose trade goods.
 * **E** operates the marked objective. **Space** locks a timed pulse. **X** strikes forward and **J** uses the active hand. After reclaiming the arm, empty that hand for the repeater. **F** boards or exits a vehicle. Vex needs a compatible host to drive even after rebuilding his chassis. The **Q** scanner shows which vehicle controls each robot can use.
-* **L** shows the next objective, memory log and recovered parts. **P** opens Scrap-Net. Prices change with district, time, story events, outages and police activity. Use the local maintenance bay to store goods. **F1** opens the guide.
+* **L** shows the next objective, memory log and recovered parts. **P → Trade market** opens the commodity exchange. Prices change with district, time, story events, outages and police activity. Use the local maintenance bay to store goods. **F1** opens the English or Polish Field Guide, with notes on services such as trading, coolant and transit as you discover them.
 * **F3** opens The Block. Under **Money & property**, find the loft or manage the nightclub and arcade. This menu is also available from **Tab**.
 * **M → Places & transit** lists bus stops and metro and Skyrail stations. Set a waypoint, then go there to board.
 
@@ -35,7 +35,7 @@ The campaign reuses six areas of the existing city. Some streets, shops, side ac
 
 After the broadcast, **L** offers repeatable district takeovers and a civilian-only Ghost Mode variant. Owned bays offer three boss-themed chassis upgrades. Saves preserve completed objectives and resume at checkpoints. Borrowed bodies are temporary.
 
-The precinct, casino and penthouse encounters use street-level mission pads and orthographic inserts. The booster flight and dice wager use timing challenges. The game has no full high-rise or riverboat interior, separate gunship battle, full New Game+ replay or complete chassis editor yet.
+The Precinct 4 evidence heist takes place inside the precinct. The Neon Pagoda and Crimson Spire encounters are staged at their city landmarks. Short, skippable scenes show the crane drop, vault lockdown, delivery pod and helmet refit in place, using the gameplay camera. The booster flight and dice wager use timing challenges.
 
 Run `node smoke.js --zero-day` to test the campaign. The test moves between locations directly and exercises the scan locks, timing windows, purge, trading, story flags and postgame contract. Use `npm test` for the whole game and `npm run build` for both offline files.
 
@@ -335,7 +335,7 @@ Use **Grid → Off-book work** to send a nearby Engineer to a junction. The work
 
 ## Reading the city
 
-The street camera uses the same fixed heading on foot and in vehicles. It looks ahead at speed, with less look-ahead in reverse. The zoom stays fixed while walking and driving. Hold **Z** for a wider view. **Camera motion → Reduced** disables driving look-ahead. The Weaver’s climbing view follows the wall.
+The street camera uses the same fixed heading on foot and in vehicles. It looks ahead at speed, with less look-ahead in reverse. The view widens as you travel faster and eases back in when you slow down. Hold **Z** for the widest view. **Camera motion → Reduced** disables automatic widening and driving look-ahead. The Weaver’s climbing view follows the wall.
 
 Hold **Z** outdoors to pull the camera back over the skyline. Leave Foundry Circle westbound for the port or head east past the metro and take the fork toward Juno Strip. The 4–6 m alleys have orange curb markers and no regular through traffic. Wider roads carry two-way traffic. Watch for bright red brake lights when drivers slow for crossings and queues. Drivers brake for you on foot, but leave enough room for them to stop. Look for double amber lines on the 12–16 m arterials. The [street plan](Kairo-Streets.png) shows where shortcuts join them. The [regional atlas](Kairo-Atlas.png) covers the original settlements. The [Outer reaches map](Kairo-Outer-Reaches.png) shows the extended network and underground links.
 
@@ -498,6 +498,16 @@ Press **Q** near a machine. Check the rotating model and select the **◆** targ
 Turbo and Rise each cost 12 energy. The Roller and Kite need two timed inputs to borrow, the Weaver needs three. Use the lime, pink and amber minimap dots to find them.
 
 ## Learning the city
+
+**Indoor encounters.** Enter Precinct 4 after linking Detective 404 in Zero-Day Syndicate. Use **Q** to scan the cleaning robot, Inspector Vane, or a security device. **Space** completes the link or loops the device. **V** shuts down a selected device briefly. You can take Vane’s badge to the evidence terminal, bypass the camera, or disable the guard. Retrieving the legs starts the district lockdown. Shelves and booths block shots and scanner sightlines, and responding officers enter through the same door you used.
+
+**Quiet Audit.** Open **Tab → Side missions → Quiet Audit** after reaching the Precinct chapter in Zero-Day Syndicate or earning 4 REP in Ghost Signal. Copy the Metro recorder using a badge, a camera loop or a disabled operator. Completing the job without triggering the room alarm pays extra.
+
+**Investigations.** Open **Tab → Side missions → Investigations** or use the journal. **Borrowed Names** follows Quiet Audit from Metro to Berth Twelve, Evidence Court, and Needle Relay. Check the original shipping record and decide whether to publish a redacted copy or send the evidence to the workers first. **Below the Meter** unlocks at 4 REP after the garage chapter in Zero-Day Syndicate or the first chapter in Ghost Signal. Follow a missing power reserve from Third Shift Works through Blackwater Rig to Mercy Annex. Read the three cabinets, restore the grid, and decide how to allocate the reserve. An Engineer chassis can handle the electrical work for free. Each checkpoint and final choice are saved.
+
+**Campaign route.** The Zero-Day journal identifies the chapter’s location. Vex starts at Wrench-Monkey’s loft, investigates Berth Twelve and Jawbreaker Yard, breaks into the Precinct 4 evidence vault, and reaches the Neon Pagoda in the Night Market. The final assault takes place at Meridian Exchange in Halo Ward. The dock auction records and the precinct receipt each contain a piece of the evidence Vex uses against Kael.
+
+**Shop holdups.** You can use **J** or a click to fire a sidearm and **X** to strike in public interiors. When the shopkeeper is disabled or linked, use **E** at the counter to empty the till. The payout is recorded in your save. A destroyed shopkeeper closes that counter. Wrench-Monkey’s remains a safehouse.
 
 **Rooftops and stairs.** Open **M** and pin a gold ↕ elevator. On foot, press **E** at the lift to ride up, then walk toward the gold cube and press **E** to collect ₡180 once per roof. The map tracks all ten caches and turns the lift markers gray after collection. The Ramen and Metro terraces share a pedestrian bridge 28.8 m above the avenue. Cross it to descend at the other end. If the cab is missing, press **E** from the landing to call it, step aboard and press **E** again.
 

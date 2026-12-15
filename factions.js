@@ -140,7 +140,7 @@ export function createFactions(data, anchors, api) {
     return live?.stage==='deliver' ? live.captive?'Walk the courier back to the broker':
       'Take the cargo to the broker • Avoid a police pursuit' :
       live?.alarm ? 'Disable the guards to force the cache open' :
-      'Q to scan the camera • E behind a guard or at the cache'
+      'Q to scan the camera • Press E behind a guard or at the cache'
   }
   function tick(dt, state) {
     if (!live) return

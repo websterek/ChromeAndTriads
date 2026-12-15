@@ -72,7 +72,7 @@ export function buildVertical({ scene, blocks, box, finish, panel, buildings, su
     box(0, h - 0.06, 0, 15.8, 0.12, 15.8, steel)
     for (let i = -7; i <= 7; i += 2) {
       box(i, h + 0.01, 0, 0.04, 0.02, 15.8, ink)
-      box(0, h + 0.01, i, 15.8, 0.02, 0.04, ink)
+      box(0, h + 0.014, i, 15.8, 0.02, 0.04, ink)
     }
     for (const s of [-1, 1]) {
       for (let j = -7; j <= 7; j += 2) {

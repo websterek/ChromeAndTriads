@@ -1,4 +1,4 @@
-globalThis.location={hash:process.argv.includes('--zero-day')?'#zero-day':'#ghost-signal',protocol:'file:'}
+globalThis.location={hash:process.argv.some(arg=>['--zero-day','--interior-security','--side-stories'].includes(arg))?'#zero-day':'#ghost-signal',protocol:'file:'}
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
@@ -496,15 +496,250 @@ console.log('Market, ownership, public vehicles, saves, wanted lock and Night Ca
  console.log('Six station presets, controls, settings, off and saved station OK')
 }
 ` :
+process.argv.includes('--side-stories') ? `
+{
+begin(true)
+if(inside)exit()
+data.jade.step=8
+data.rep=10
+const finishFilm=()=>{if(film)sceneStep(true)}
+const go=()=>{
+  const entry=sideStories.tracked()
+  assert(entry?.target)
+  assert.equal(goal(),entry.target)
+  placeCore(entry.target.x+.9,entry.target.z)
+  assert(action())
+  return entry
+}
+assert(!sideStories.available('names'))
+data.indoorAuditDone=true
+assert(sideStories.follow('names'))
+const locations=[]
+locations.push(go().target)
+action(true);finishFilm()
+const checkpoint=loadProgress()
+assert.equal(checkpoint.sideStories.names.stage,1)
+const reloaded=createSideStories(checkpoint,{
+  names:[landmarks[12],landmarks[23],landmarks[17]],
+  meter:{route:[landmarks[10],blackwater,reserveJunction,mercy],probes:reserveProbes},
+},{meterReady:()=>true})
+assert.equal(reloaded.tracked().target,landmarks[23])
+trackCampaign()
+assert(!sideStories.tracked() && data.sideStories.names.stage===1)
+assert(sideStories.follow('names'))
+locations.push(go().target)
+action(true)
+panel.actions[0].onclick()
+assert.equal(data.sideStories.names.stage,1)
+action(true)
+panel.actions[1].onclick()
+finishFilm()
+assert.equal(loadProgress().sideStories.names.stage,2)
+locations.push(go().target)
+assert.equal(new Set(locations.map(o=>o.region)).size,3)
+const namesCash=data.cash
+action(true)
+const publish=panel.actions[0].onclick
+publish();finishFilm();publish()
+assert.equal(data.cash,namesCash+1350)
+assert(loadProgress().sideStories.names.ending.includes('anonymous'))
+assert(!sideStories.follow('names') && !sideStories.tracked())
+assert(sideStories.follow('meter'))
+go();action(true);finishFilm()
+assert.equal(data.sideStories.meter.stage,1)
+assert.equal(reserveProbes.length,3)
+for(const probe of reserveProbes){
+  assert(pathTo(blackwater,probe).length,probe.name)
+  const entry=go()
+  assert.equal(entry.target,probe)
+  energy=0
+  const read=data.sideStories.meter.read.length
+  action(true)
+  assert.equal(data.sideStories.meter.read.length,read)
+  energy=50
+  action(true);finishFilm()
+  assert.equal(energy,36)
+  assert.equal(loadProgress().sideStories.meter.read.length,read+1)
+}
+const junction=go().target
+assert.equal(junction,reserveJunction)
+sideStories.tick(host)
+assert(life.faults.has(junction))
+action(true);finishFilm()
+assert(!life.faults.has(junction))
+assert.equal(loadProgress().sideStories.meter.stage,3)
+go();action(true)
+const meterCash=data.cash
+panel.actions[1].onclick()
+finishFilm()
+assert.equal(data.cash,meterCash+800)
+assert(loadProgress().sideStories.meter.ending.includes('share'))
+assert(!sideStories.tracked())
+assert.equal(new Set(jade.sites.map(o=>o.x+','+o.z)).size,6)
+assert(Math.hypot(jade.sites[0].x-jade.sites[5].x,jade.sites[0].z-jade.sites[5].z)>400)
+console.log('Two saved investigations, multi-district routing, evidence puzzle, grid repair, choices and campaign geography OK')
+}
+` :
+process.argv.includes('--interior-security') ? `
+{
+begin(true)
+const key=code=>window.handlers.keydown({code,preventDefault(){}})
+const completeLink=bot=>{
+  energy=100
+  key('KeyQ')
+  assert(scan?.targets.includes(bot),bot.name)
+  selectBot(scan.targets.indexOf(bot))
+  for(let n=0;n<6 && scan;n++){
+    scan.progress=scan.center
+    strikeLock()
+  }
+  assert(!scan)
+}
+data.jade.step=9
+data.rep=10
+if(inside)exit()
+takeControls(jade.crew.detective)
+place(host,precinct.x,precinct.z)
+assert.equal(action(),'Enter Precinct 4')
+action(true)
+assert(inside===precinct)
+const security=roomSystems.state()
+assert(security?.secure && security.camera && security.turret)
+const local=(x,z)=>place(host,security.origin+x*security.plan.side,z)
+const reach=point=>{
+  const security=roomSystems.state()
+  for(let x=-7;x<=7;x+=.5)for(let z=-2;z<6.5;z+=.5){
+    const p={x:security.origin+x*security.plan.side,z,altitude:0}
+    if(roomSystems.floor(p)&&dist(p,point)<10&&roomSystems.line(p,point)){
+      place(host,p.x,p.z)
+      return
+    }
+  }
+  assert.fail('No visible approach to '+point.name)
+}
+reach(jade.crew.janitor)
+completeLink(jade.crew.janitor)
+assert(host===jade.crew.janitor && data.jade.step===10 && inside===precinct)
+reach(security.camera)
+completeLink(security.camera)
+assert(security.bypassed && security.camera.offline>time && data.jade.step===10)
+local(-1.3,-1.03)
+assert.equal(roomVault(false),'Recover your hydraulic legs')
+action(true)
+assert(data.jade.step===12 && security.alert && heat>0 && inside===precinct && film?.action)
+key('Escape')
+assert(!film && inside===precinct)
+reach(security.turret)
+roomSystems.tick(.1,host,false)
+assert(bolts.some(b=>b.enemy===security.turret),'the armed turret fires at a visible intruder')
+clearRoomBolts()
+const cop=patrols[0]
+const door=streetExit(precinct)
+Object.assign(cop,{active:true,dazed:0,defeated:false,returning:false})
+place(cop,door.x,door.z+4.4)
+police(.02,host)
+assert(!cop.indoor,'police wait at the entrance before breaching')
+time+=2
+police(.02,host)
+assert(cop.indoor && cop.inDoor && security.police.has(cop),'street police begin at the physical doorway')
+const threshold=cop.z
+time+=.3
+roomSystems.tick(.02,host,false)
+assert(cop.inDoor && cop.z<threshold,'the officer walks through the opening instead of appearing inside')
+time+=.35
+roomSystems.tick(.02,host,false)
+assert(!cop.inDoor)
+clearRoomBolts()
+const before=shellHealth
+place(host,cop.x,cop.z-1.6)
+fireInterior(cop,host)
+combat(.14)
+assert(shellHealth<before,'an indoor police bolt damages the occupied chassis')
+const after=health
+exit()
+assert(!cop.indoor && !bolts.some(b=>b.roomSite),'indoor projectiles do not cross the doorway')
+assert(health===after)
+const shop=stores.find(o=>o.brand)
+enter(shop)
+const clerk=roomSystems.state().clerk
+assert(clerk?.g.visible)
+const at=roomSystems.state().origin
+energy=100
+data.weapons.push('pulse')
+armory.equip(arsenal[0])
+place(host,clerk.x,clerk.z+1.05)
+host.g.rotation.y=0
+for(let n=0;n<3&&!clerk.defeated;n++){
+  time+=.7
+  attack(false)
+  combat(.14)
+}
+assert(clerk.defeated,'player shots can destroy a shopkeeper')
+const balance=data.cash
+place(host,at,-.75)
+assert.equal(action(),'Empty the till')
+action(true)
+assert.equal(data.cash,balance+210)
+action(true)
+assert.equal(data.cash,balance+210)
+exit()
+enter(shop)
+assert.equal(roomSystems.counter(false),'Till empty • Counter closed')
+assert.equal(data.cash,balance+210)
+assert(loadProgress().robbedCounters.includes(roomSystems.state().key))
+exit()
+heat=0
+auditBrief()
+panel.actions[0].onclick()
+assert(data.indoorAudit && goal()===auditSite)
+enter(auditSite)
+const audit=roomSystems.state()
+assert(audit.secure==='audit' && !audit.turret)
+reach(audit.camera)
+completeLink(audit.camera)
+assert(audit.bypassed)
+place(host,audit.terminal.x,audit.terminal.z+.65)
+const cleanPay=data.cash
+assert.equal(action(),'Copy the auction transfer log')
+action(true)
+assert(data.indoorAuditDone && !data.indoorAudit && data.cash===cleanPay+550)
+assert(loadProgress().indoorAuditDone)
+audit.camera.offline=0
+time=Math.ceil(time/(Math.PI*2/1.35))*(Math.PI*2/1.35)
+const exposed={x:audit.camera.x,z:audit.camera.z+3,altitude:0}
+assert(roomSystems.line(audit.camera,exposed),'the camera can see down its illuminated aisle')
+roomSystems.tick(.35,exposed,false)
+roomSystems.tick(.35,exposed,false)
+assert(audit.alert,'remaining in the camera cone triggers the alarm')
+console.log('Precinct route, Metro surveillance, body links, camera bypass, police breach, shooting and persistent robbery OK')
+}
+` :
 process.argv.includes('--zero-day') ? `
 {
  switchLanguage()
  begin()
  assert(jade)
- assert($('speech').textContent.includes('Doki Odlewni'))
- sceneStep()
- assert($('speech').textContent.includes('wuja Bao'))
- assert($('speech').textContent.includes('zwabił mnie w zasadzkę'))
+ const intro=[
+   ['orbital elevator','windy orbitalnej'],
+   ['Uncle Bao','wujem Bao'],
+   ['your own lieutenant','twój zastępca'],
+   ['routine pickup','zwykły odbiór'],
+   ['Sell the arm','ramię, nogi i korpus na sprzedaż'],
+   ['Memory intact','Pamięć nienaruszona'],
+   ['upstairs at my garage','piętrze nad moim warsztatem'],
+   ['who bought my parts','kto kupił moje części'],
+   ['press Q','naciśnij Q'],
+ ]
+ for(const [index,[english,polish]] of intro.entries()){
+   const [,line]=film.lines[index]
+   assert.equal(film.index,index)
+   assert(tr(line).toLocaleLowerCase().includes(polish.toLocaleLowerCase()),tr(line))
+   assert(line.includes(english),line)
+   if(index===1)assert($('speech').textContent.includes('przyjaźnimy się od lat'))
+   if(index>=6)assert(jade.liveShot(index)&&atStarterLoft(),'the opening ends at the actual starting loft')
+   sceneFrame(.25)
+   if(index<intro.length-1)sceneStep()
+ }
  switchLanguage()
  function skip(){
    if(film){sceneFrame(.2);sceneStep(true)}
@@ -546,7 +781,7 @@ process.argv.includes('--zero-day') ? `
  assert(atStarterLoft() && data.block.home && armory.pack.canStore())
  journal()
  panel.actions[1].onclick()
- assert(panel.innerHTML.includes('Betrayed at the docks'))
+ assert(panel.innerHTML.includes('Before the ambush') && panel.innerHTML.includes('Betrayed at the docks'))
  assert(!panel.innerHTML.includes('The list of buyers') && !panel.innerHTML.includes('Vex-9 returns'))
  panel.close()
  assert(action().includes('Loft'))
@@ -578,8 +813,10 @@ process.argv.includes('--zero-day') ? `
  $('respawn').disabled=false
  respawn()
  assert(dist(hero,jade.sites[0])<1)
+ assert(!guide.has('exchange') && !guide.has('maintenance') && !guide.has('coolant'))
  jade.market()
  assert.equal(panel.className,'exchange')
+ assert(guide.has('exchange') && guide.has('commodities') && !guide.has('maintenance') && !guide.has('marketLeak'))
  assert.equal((panel.innerHTML.match(/exchange-row/g)||[]).length,4)
  assert(panel.actions[1].disabled)
  const beforeTrade=data.cash
@@ -588,7 +825,7 @@ process.argv.includes('--zero-day') ? `
  assert(!panel.actions[1].disabled)
  data.jade.bays[0]=[0,0,0,0]
  panel.actions[8].onclick()
- assert(panel.innerHTML.includes('Maintenance bay'))
+ assert(panel.innerHTML.includes('Maintenance bay') && guide.has('maintenance'))
  assert(!panel.actions[0].disabled && panel.actions[1].disabled)
  panel.actions[0].onclick()
  assert.equal(data.jade.bays[0][0],1)
@@ -648,7 +885,16 @@ process.argv.includes('--zero-day') ? `
  assert(guards.every(guard=>loadProgress().jade.defeated.includes(guard.jade)))
  const oldTalon={x:talon.x,z:talon.z},count=cars.length
  const parkingSpot={x:parkedVan.x,z:parkedVan.z}
- use();check(2)
+ use()
+ assert(film?.action && !inside && dist(host,jade.sites[0])<5,'the gate animates at the dock checkpoint')
+ const sceneTime=time, gateActor=host, gatePosition={x:host.x,z:host.z}
+ window.handlers.keydown({code:'KeyW',preventDefault(){}})
+ frame(previous+16)
+ assert.equal(time,sceneTime)
+ assert.equal(dist(gateActor,gatePosition),0)
+ assert(!keys.has('KeyW'),'control is locked while the gate is opening')
+ while(film)sceneFrame(.12)
+ check(2)
  assert(loadProgress().jade.log.includes('Broke the checkpoint.'),'clearing the guards opens the combat route')
  jade.eject()
  assert(!film && data.jade.step===2)
@@ -699,24 +945,36 @@ process.argv.includes('--zero-day') ? `
  assert.equal(goal(),jade.goal())
  use();panel.actions[0].onclick();check(5)
  at(jade.sites[2]);link();check(6)
- use();pulse();check(7)
- assert(!film && !jade.act(false), 'wait for the crane magnet to land before reclaiming the arm')
- for(let i=0;i<15;i++)update(.05)
+ use();pulse()
+ assert(film?.action && !jade.act(false),'wait for the crane magnet to land before reclaiming the arm')
+ sceneFrame(.2)
+ assert(film?.action,'crane animation lasts long enough to show the drop')
+ check(7)
  use();check(8)
  at(jade.sites[3]);link();check(9)
  assert.equal(drivingRestriction(airService.fleet[0]),'')
  assert(drivingRestriction(yard.fleet[0]).includes('engineering chassis'))
- at(jade.sites[3]);link();check(10)
+ at(precinct)
+ assert.equal(action(),'Enter Precinct 4')
+ action(true)
+ assert(inside===precinct)
+ at(jade.crew.janitor);link(jade.crew.janitor);check(10)
  assert(drivingRestriction(van).includes('cannot drive vehicles'))
- at(jade.sites[3]);link();check(11)
+ at(jade.crew.vane);link(jade.crew.vane);check(11)
  const securityKite=jade.crew.kite
  const patrolPosition={x:securityKite.x,z:securityKite.z}
  assert(jade.present(securityKite) && !jade.allowed(securityKite),'the Kite is already patrolling before the vault alarm')
  const publicKiteHome={...machines.trio[2].home}
- use();check(12);assert.equal(rating(),5)
+ at(roomSystems.state().terminal)
+ action(true)
+ assert(film?.action && inside===precinct,'the lockdown runs inside the active evidence room')
+ check(12);assert.equal(rating(),5)
  assert(jade.goal()===securityKite && dist(securityKite,patrolPosition)<2.3)
  assert.deepEqual(machines.trio[2].home,publicKiteHome)
  assert(!film,'lockdown plays in the live mission space')
+ place(host,room.position.x,4.7)
+ action(true)
+ assert(!inside)
  link();check(13)
  jade.eject()
  at(jade.sites[4]);link();check(14)
@@ -724,18 +982,22 @@ process.argv.includes('--zero-day') ? `
  link(jade.crew.samurai)
  use()
  assert.equal(data.jade.step,15)
- assert(!film && jade.objective().hint.includes('pod'))
- for(let i=0;i<40;i++)update(.05)
+ assert(film?.action && jade.objective().hint.includes('pod'))
+ while(film)sceneFrame(.12)
  check(16)
  use();pulse()
  assert.equal(data.jade.step,16,'the player stays at the launch site until the flight scene finishes')
  assert(film)
+ sceneStep(true)
+ assert(film?.action && dist(hero,jade.sites[5])<6,'the flight hands off to the real landing court')
  check(17)
- assert(dist(hero,jade.sites[5])<6)
+ assert(dist(hero,jade.sites[5])<6 && hero.g.position.y===0)
  use();check(18)
- use();assert(data.jade.emp && !film);skip()
+ use();assert(data.jade.emp && film?.action);skip()
  knock(jade.crew.kael,1,1);check(19)
- use();check(20)
+ use()
+ assert(film?.action && dist(hero,jade.sites[5])<5,'the head is fitted at the Spire safe')
+ check(20)
  assert.equal(loadProgress().jade.step,20)
  assert(!JSON.parse(localStorage.getItem('neon-syndicate-1')).jade)
  assert(host===hero && !jade.exposed(),'Vex has his original chassis')
@@ -776,6 +1038,23 @@ process.argv.includes('--zero-day') ? `
  const volunteer=robot(hero.x+2,hero.z,'Resident')
  takeControls(volunteer)
  assert(mergedBody())
+ enter(places.find(o=>o.name==='Market'))
+ shellHealth=26
+ const coreHull=health, coolantBalance=data.cash
+ services()
+ assert(guide.has('coolant') && guide.has('supplies') && panel.innerHTML.includes('Chłodziwo od razu'))
+ panel.actions[0].onclick()
+ assert.equal(shellHealth,65,'coolant repairs the chassis shown in the HUD')
+ assert.equal(health,coreHull)
+ assert.equal(data.cash,coolantBalance-50)
+ panel.actions[0].onclick()
+ assert.equal(data.cash,coolantBalance-50,'the counter does not charge for a full hull')
+ panel.close()
+ controls()
+ assert(panel.innerHTML.includes('Giełda towarów') && panel.innerHTML.includes('Chłodziwo • natychmiastowa naprawa'))
+ assert(panel.innerHTML.includes('Zmagazynowane towary zostają'))
+ panel.close()
+ exit()
  jade.eject()
  assert(host===hero && !shutdown,'Voluntary ejection still saves the Core')
  const finalHost=robot(hero.x+2,hero.z,'Resident')
@@ -828,6 +1107,16 @@ process.argv.includes('--zero-day') ? `
  assert(witness.fall && host===nextBody,'switching directly also drops the former host')
  stepBodies(3)
  assert(releasedBodies.get(witness)?.phase==='attack' && heat>0,'the released officer retaliates after recovery')
+ const {roof,actor}=roofWorkers[0]
+ place(nextBody,actor.x+2,actor.z)
+ nextBody.upper=roof
+ nextBody.altitude=nextBody.g.position.y=roof.h
+ jade.eject()
+ assert(host===hero && hero.upper===roof && level(hero)===roof.h,'Vex ejects onto the same rooftop')
+ energy=100
+ hack()
+ assert(scan?.targets.includes(actor),'Vex can scan a nearby rooftop worker after ejecting')
+ cancelScan()
  console.log('All six chapters, Polish subtitles, trade, purge, released host recovery and legacy save isolation OK')
 }
 ` :
@@ -1973,7 +2262,7 @@ ride.rigid.setLinearVelocity({x:0,y:20})
 follow(1/60,ride)
 assert.equal(yaw,baseYaw)
 advanceCamera()
-assert(yaw===baseYaw && focus.z>ride.z+4 && Math.abs(halfHeight-parkedHeight)<.001)
+assert(yaw===baseYaw && focus.z>ride.z+4 && halfHeight>parkedHeight+3 && halfHeight<parkedHeight+4.4)
 ride.angle=-Math.PI+.05
 advanceCamera()
 assert.equal(yaw,baseYaw)
@@ -1987,9 +2276,23 @@ advanceCamera()
 assert(focus.z<ride.z && yaw===baseYaw)
 ride.speed=0
 ride.angle=0
+ride.rigid.setLinearVelocity({x:0,y:0})
 advanceCamera()
 assert.equal(yaw,baseYaw)
+assert(Math.abs(halfHeight-parkedHeight)<.001,'the camera eases back in after stopping')
 ride=null
+for(let i=0;i<60;i++){
+  place(hero,hero.x+.25,hero.z)
+  follow(1/60,hero)
+}
+assert(halfHeight>streetHalfHeight+1.5,'fast movement widens the camera on foot')
+data.steady=true
+for(let i=0;i<90;i++){
+  place(hero,hero.x+.25,hero.z)
+  follow(1/60,hero)
+}
+assert(Math.abs(halfHeight-streetHalfHeight)<.01,'reduced camera motion keeps normal framing')
+data.steady=false
 const walkingYaw=yaw
 for(let i=0;i<60;i++){host.g.rotation.y=i/10;follow(1/60,host)}
 assert(Math.abs(walkingYaw-yaw)<.001)
@@ -2497,7 +2800,22 @@ import { signTexture } from './signPaint.js'
   }
   for(const o of [hero,courier,sentry,...machines.trio,...bots.filter(b=>b.ambient&&b.g&&!b.machine)]){
     const coords=o.g.children[0].geometry.attributes.position.array
-    assert(coords.every(v=>Math.abs(v/shellUnit-Math.round(v/shellUnit))<.0001),o.role)
+    assert(coords.every(v=>Math.abs(v/unit-Math.round(v/unit))<.0001),o.role)
+  }
+  for(const role of ['Boss','Officer','Resident']){
+    const model=robotModel(role,0)
+    assert.equal(model.children[5].children.length,0,'Head accessories share the shell surface')
+    for(const leg of [model.children[1],model.children[3]]){
+      const [thigh,shin]=leg.children
+      thigh.geometry.computeBoundingBox()
+      shin.geometry.computeBoundingBox()
+      const knee=shin.geometry.boundingBox.max.y+shin.position.y
+      const thighFaces=thigh.geometry.attributes.position
+      for(let i=0;i<thighFaces.count;i++){
+        if(thighFaces.getY(i)<knee-.0001)
+          assert(Math.abs(thighFaces.getX(i))<=shellUnit+.0001,'Only the narrow hinge extends past the knee')
+      }
+    }
   }
   const water=scene.children.find(o=>o.material?.uniforms?.shorelineMap).material
   const wakes=water.uniforms.wake.value
@@ -2854,6 +3172,15 @@ refreshLanguage()
 assert.equal(document.documentElement.lang,'pl')
 assert($('photo-help').textContent.includes('Zapisz PNG'))
 assert.equal(trHTML('Scanner <kbd>Q</kbd><br>Journal <kbd>L</kbd>'), 'Skaner <kbd>Q</kbd><br>Dziennik <kbd>L</kbd>')
+assert.equal(tr('Ghost-Drive'), 'Napęd Widmo')
+assert.equal(tr('Neon Pagoda • Night Market'), 'Neonowa Pagoda • Nocny Targ')
+assert.equal(trHTML('<kbd>Enter</kbd> <kbd>Space</kbd>'), '<kbd>Enter</kbd> <kbd>Spacja</kbd>')
+const shippingClue = 'Morrow said the duplicate shipment used <b>Seal 17</b>. Find that seal in the court’s transfer records.'
+assert.equal(trHTML(shippingClue), 'Morrow powiedział, że drugi transport miał <b>plombę 17</b>. Znajdź ją w rejestrze sądu.')
+guide.discover('photo')
+controls()
+assert(panel.innerHTML.includes('Enter zapisuje PNG.'))
+panel.close()
 assert.equal(tr('G  /  Dump bucket'), 'G  /  Opróżnij łyżkę')
 settings('Display')
 assert(panel.innerHTML.includes('Ustawienia'))
@@ -2863,6 +3190,7 @@ panel.close()
 switchLanguage()
 assert.equal(document.documentElement.lang,'en')
 assert($('photo-help').textContent.includes('Enter PNG'))
+assert.equal(trHTML(shippingClue), shippingClue)
 console.log('Resident dialogue, directions, scanner, local tip and Polish translations OK')
 {
  const impacts=[],exits=[]
@@ -3620,7 +3948,47 @@ assert(response.active.includes(dispatched),'exiting resumes the existing police
 heat=0
 police(.05,hero)
 assert(!response.active.length && !policeStatus())
-console.log('Patrol traffic, pursuit, Warden, carrier, mech charges, jump, jam, disguise, race and stand-down OK')
+fights.finish()
+response.reset()
+place(hero,0,-184)
+place(sentry,-.6,-187)
+disguised=true
+knock(sentry,-.2,-1)
+assert(heat>=30 && !disguised && assaultedOfficers.has(sentry) && sentry.fall,'the struck officer reports the assault immediately')
+for(let i=0;i<60 && sentry.fall;i++)advanceFall(sentry,.05,move,props,fallContact)
+time=sentry.dazed+.05
+const beforeChase=dist(hero,sentry)
+for(let i=0;i<12;i++){
+  time+=.05
+  police(.05,hero)
+}
+assert(dist(hero,sentry)<beforeChase || fights.fighters.has(sentry),'the officer pursues or fights after recovering')
+heat=0
+police(.05,hero)
+response.reset()
+const cruiser=cars.find(c=>c.type==='Patrol' && c.step && c.damage<.4 && !c.taken && !c.officer)
+assert(cruiser,'a staffed street patrol is available')
+ride=talon
+for(const [car,z] of [[talon,-179],[cruiser,-185]]){
+  car.rigid.setActive(true)
+  car.rigid.setTransform({x:0,y:z},0)
+  car.rigid.setLinearVelocity({x:0,y:0})
+  car.rigid.setAngularVelocity(0)
+  car.deck=undefined
+  car.altitude=0
+  place(car,0,z)
+}
+talon.rigid.setLinearVelocity({x:0,y:-11})
+for(let i=0;i<18 && !heat;i++){
+  time+=1/60
+  simulate(1/60,talon,hero,0,0,false,true)
+}
+assert(heat>=30,'ramming an identified patrol car reports the actual collision')
+assert(!response.active.length,'local police take a moment to react')
+time+=.95
+police(.05,player())
+assert(response.active.includes(cruiser) && response.onSignal.includes(cruiser),'the struck patrol begins pursuit from its actual position')
+console.log('Patrol traffic, pursuit, Warden, carrier, mech charges, jump, jam, disguise, race, stand-down and direct assaults OK')
 }
 `
   : process.argv.includes('--shutdown')
@@ -4514,6 +4882,23 @@ import { topple, shatter } from './destruction.js'
   // The driving loop below advances car physics only. Wait for the road to reopen first.
   for(let n=0;n<500 && drawbridge.closing;n++)update(.05)
   assert(!drawbridge.closing)
+  const { closedRampEdges, rampConnection } = await import('./layout.js')
+  for(const z of [30,184]){
+    const x=deckX(0,z), edge=closedRampEdges.find(b=>b.route===0 && z>b.from && z<b.to)
+    assert(edge)
+    for(const side of [-1,1]){
+      const outside={x:x+side*(edge.width+2),z}
+      const inside={x:x+side*(edge.width-2),z}
+      assert(!rampConnection(outside,inside) && !rampConnection(inside,outside))
+    }
+    assert(rampConnection({x,z:z-1},{x:deckX(0,z+1),z:z+1}))
+  }
+  const spanX=deckX(0,60)
+  assert(rampConnection({x:spanX-9,z:60},{x:spanX+9,z:60}),'High underpasses remain open')
+  // Probe the ramp and slab collisions without traffic left by the transit ride.
+  // Three's material UUIDs share the seeded RNG with traffic in this harness.
+  const trafficBodies=cars.filter(car=>car!==talon && car.rigid.isActive()).map(car=>car.rigid)
+  for(const body of trafficBodies)body.setActive(false)
   for(const [route,span] of crossings){
     for(const sign of [-1,1]){
       const walker={}
@@ -4558,6 +4943,7 @@ import { topple, shatter } from './destruction.js'
   for(let f=0;f<18;f++)simulate(1/60,talon,host,1,0,false,true)
   assert(talon.x>edge+1.6,'Slab stops a vehicle approaching from underneath')
   assert.equal(talon.deck,undefined,'A side impact cannot move a car onto the deck')
+  for(const body of trafficBodies)body.setActive(true)
   console.log('Eight station entrances, 24 timetables, scheduled rides and bridge approach collisions OK')
 }
 `
@@ -4781,7 +5167,7 @@ for(let index=0;index<2;index++){
   energy=100
   attackAt=0
   let k=12
-  for(let n=0;n<800 && job===mission;n++){
+  for(let n=0;n<1200 && job===mission;n++){
     while(k<mission.road.length-1 && dist(mission.road[k],ride)<7)k++
     const atExtraction=mission.progress>=mission.road.length-12
     const point=atExtraction?mission.target:mission.road[k]
@@ -5295,42 +5681,25 @@ const cornerStep=x=>{
 const left=cornerStep(edgeX-.001)
 const right=cornerStep(edgeX+.001)
 assert(Math.abs(left-right)<.01,'unstable fade at a parallel wall')
-// A truck and loose cargo between the lens and the player use the same
-// cover buffer, then return to the ordinary scene graph after the render.
+// Street traffic and small props remain opaque even when they cover the player.
 const view=new T.OrthographicCamera(-12,12,10,-10,.1,100)
 const subject={x:hero.x,z:hero.z,g:hero.g}
 view.position.set(subject.x,10,subject.z+24)
 view.lookAt(subject.x,.9,subject.z)
 view.updateMatrixWorld()
-const blockers=[talon,props.find(o=>o.role==='Noodle cart')]
-for(const o of blockers){
- const model=o.g.children[0]
- const originalMaterial=model.material
- o.g.visible=true
- o.g.position.set(subject.x,0,subject.z+2)
- o.g.rotation.set(0,.35,0)
- fadeCover(subject,0,1,view)
- assert.equal(o.g.parent,scene)
- renderCover(()=>{
-   assert.equal(o.g.parent,foreground)
-   assert(model.material.opacity<.25,'cover fades '+(o.role||o.type))
-   assert.equal(originalMaterial.opacity,1)
- })
- assert.equal(o.g.parent,scene)
- assert.equal(model.material,originalMaterial)
- o.g.position.z=subject.z-5
- fadeCover(subject,0,1,view)
- renderCover(()=>assert.equal(o.g.parent,scene,'objects beyond the player stay solid'))
- o.g.position.z=subject.z+2
- fadeCover({...subject,upper:{carrier:o}},0,1,view)
- renderCover(()=>assert.equal(o.g.parent,scene,'the surface under the player stays solid'))
- o.g.position.z=subject.z-5
+for(const o of [talon,props.find(o=>o.role==='Noodle cart'),fixtures[0]]){
+  const model=o.g.isMesh?o.g:o.g.children.find(child=>child.isMesh)
+  const originalMaterial=model.material
+  o.g.visible=true
+  for(const [height,offset] of [[0,2],[3,6],[0,-5]]){
+    o.g.position.set(subject.x,height,subject.z+offset)
+    fadeCover(subject,0,1,view)
+    renderCover(()=>{
+      assert.equal(o.g.parent,scene,'Street objects stay in the depth-tested world')
+      assert.equal(model.material,originalMaterial)
+    })
+  }
 }
-talon.g.position.set(subject.x,3,subject.z+6)
-fadeCover(subject,0,1,view)
-renderCover(()=>assert.equal(talon.g.parent,foreground,'an elevated vehicle can block the player'))
-fadeCover(subject,10,1,view)
-renderCover(()=>assert.equal(talon.g.parent,scene,'objects below an elevated player stay solid'))
 const deckZ=60, deckY=deckHeight(deckZ), deckMiddle=deckX(0,deckZ)
 const deck=scene.children.find(o=>o.isGroup && o.position.x===deckMiddle && o.position.y===deckY && o.position.z===deckZ)
 assert(deck,'test has a real elevated road segment')
@@ -5357,7 +5726,7 @@ assert(entry<feather && entry>beneath && beneath<.25,'cover eases in across fram
 const leaving=deckOpacity(deckMiddle,deckZ+17,1/60)
 assert(leaving>beneath && leaving<1,'cover eases out across frames')
 assert.equal(deckOpacity(deckMiddle,deckZ,1,0),1,'the road supporting the player stays solid')
-console.log('Moving vehicle and cargo cover, height, supports and render-only restoration OK')
+console.log('Solid street objects, overhead cover, support surfaces and render-only restoration OK')
 console.log('Gradual fade, restoration, isolated materials, depth compositing, vehicles and '+towers.length+' rotated wall approaches OK')
 `
   : process.argv.includes('--damage')
@@ -5573,8 +5942,15 @@ begin(true)
 place(hero,27,83)
 const fleet=cars.filter(c=>c.step)
 const attempting=new Map(), through=new Set()
-for(let frame=0;frame<2700;frame++){
+// Give two separate drivers time to reach the blocked merge from their live routes.
+let localSamples=0, waitingSamples=0
+for(let frame=0;frame<5400;frame++){
   simulate(1/60,null,hero,0,0,false)
+  if(frame>=900 && frame%60===0){
+    const nearby=fleet.filter(c=>dist(c,hero)<50)
+    localSamples+=nearby.length
+    waitingSamples+=nearby.filter(c=>c.wait>2).length
+  }
   for(const car of fleet){
     if(through.has(car))continue
     const attempt=attempting.get(car)
@@ -5591,10 +5967,9 @@ for(let frame=0;frame<2700;frame++){
     if(!car.pass && ahead>9)through.add(car)
   }
 }
-const nearby=fleet.filter(c=>dist(c,hero)<50)
-const waiting=nearby.filter(c=>c.wait>2)
-console.log('Blocked merge',through.size,'passed safely,',waiting.length,'of',nearby.length,'waiting')
-assert(through.size>=2 && waiting.length<nearby.length/2)
+const queue=waitingSamples/localSamples
+console.log('Blocked merge',through.size,'passed safely,',Math.round(queue*100)+'% waiting across the observation')
+assert(through.size>=2 && queue<.5)
 }
 `
   : process.argv.includes('--detours')
@@ -6306,6 +6681,25 @@ update(.1)
 assert.equal(elevator.altitude,heldHeight)
 key('KeyR');keys.clear()
 assert.equal(host,hero)
+const roof=roofWorkers[0].roof
+const [scout,engineer]=roofWorkers.filter(worker=>worker.roof===roof).map(worker=>worker.actor)
+const streetBot=robot(scout.x,scout.z,'Scout')
+place(hero,roof.cx-2,roof.cz)
+hero.upper=roof
+hero.altitude=hero.g.position.y=roof.h
+energy=100
+key('KeyQ')
+assert(scan?.targets.includes(scout)&&scan.targets.includes(engineer),'rooftop scanner finds both workers')
+assert(!scan.targets.includes(streetBot),'the street below is out of link range')
+cancelScan()
+link(scout)
+link(engineer)
+key('KeyR')
+assert(host===hero && level(hero)===roof.h,'return to the original body on the rooftop')
+enter(den)
+key('KeyQ')
+assert(!scan,'the scanner still respects interior restrictions')
+exit()
 cityMap(false,'City services')
 panel.actions[0].onclick()
 panel.actions[2].onclick()

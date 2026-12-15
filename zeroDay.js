@@ -7,6 +7,10 @@ import {ghostDrive,decorate,jadeFilm,setPieces} from './jadeScenes.js'
 
 export const chapters=['Cold Start in the Slag Heaps','The Jade Piston’s Garage','Heavy Metal in the Rust Belt','The Precinct 4 Heist','High Stakes at the Neon Pagoda','Assault on the Crimson Spire','New Kowloon-7 Rebooted']
 const regions=['Foundry Docks','Little Shenzhen','Rust Belt','Precinct 4','Pleasure District','Upper Spire']
+const chapterLocations=[
+  'Berth Twelve • Ion Coast','Wrench-Monkey’s • Little Shenzhen','Jawbreaker Yard • Ember Flats',
+  'Evidence vault • Precinct 4','Neon Pagoda • Night Market','Meridian Exchange • Halo Ward',
+]
 const steps=[
   [0,0,'Digger-Bot','Press Q near the yellow dock worker. Press Space when the pointer reaches each cyan band.'],
   [0,0,'Iron Lotus checkpoint','Get past the gate. Take over a guard, defeat both guards, or press R and use the drain. Press E at the gate.'],
@@ -17,15 +21,15 @@ const steps=[
   [2,2,'Big Torq','Stop Torq. Press X up close or use the crane with E.'],
   [2,2,'Crimson right arm','When Torq is down, press E to detach your right arm from his body.'],
   [3,3,'Detective 404','Press Q near Detective 404 at the charging station. His badge gets you inside.'],
-  [3,3,'Service passage','Take over the cleaning robot with Q. It can fit through the service passage.'],
-  [3,3,'Chief Inspector Vane','Press Q near Vane to copy his access key.'],
+  [3,3,'Service passage','Enter Precinct 4 with E. Take over the cleaning robot inside, or bypass security at the vault.'],
+  [3,3,'Chief Inspector Vane','Take over Vane for vault access, loop the camera, or clear the security guard.'],
   [3,3,'Evidence vault','Press E at the vault to take your legs. That will trigger an alarm.'],
   [3,3,'Emergency airlift','Take over the Kite police drone with Q, or get 80 m from the vault on foot or by road.'],
   [4,4,'Mr Sterling','Take over Sterling with Q. His invitation gets you in as a VIP.'],
   [4,4,'Neon Pagoda','Press E at the dice table. Win the wager for your torso.'],
   [4,4,'Samurai guard','Take over one guard with Q or defeat both. Press E at the display case to recover your torso.'],
   [5,1,'Orbital cargo booster','Return to the workshop. Press E by the rocket to launch toward Kael’s tower.'],
-  [5,5,'Crimson Circuit penthouse','Press E to show the guards the auction records, or fight your way through.'],
+  [5,5,'Crimson Circuit landing court','Press E to show the guards the auction records, or fight your way through.'],
   [5,5,'Kael-Zero','Press E by the safe to disable the detonator. Then defeat Kael with X.'],
   [5,5,'Trophy safe','Open the safe with E and take back your head.'],
   [6,5,'Crimson Circuit','Free roam • L for turf wars and Ghost Mode']
@@ -66,14 +70,14 @@ const reasons = [
   'Torq is using your right arm as a weapon.',
   'Recover your right arm to use its Plasma-Repeater in other chassis.',
   'Detective 404’s badge gets you into the precinct.',
-  'A cleaning robot can reach Vane behind the service door.',
+  'The janitor can get you near Vane. You can also loop security or force the vault guard to stand down.',
   'Vane’s credentials open the evidence vault.',
   'Metro-Security is keeping your legs in this vault.',
   'Get the legs out before Metro-Security closes in.',
   'Sterling is on the guest list for the casino.',
   'Your torso is the prize at Lady Silicone’s table.',
   'Get past the guards and retrieve your reactor and armor.',
-  'Kael sealed the lifts. The cargo booster gets you to his floor.',
+  'Kael sealed the exchange. The cargo booster gets you over its security perimeter.',
   'The auction records show the guards who sold out their crew.',
   'Kael can destroy your head unless you disable the detonator.',
   'Your tactical head is the last missing piece.',
@@ -91,28 +95,31 @@ function marketRows(content){
     marketSlot.repeat(2)+'</div></li>').join('')+'</ul>'
 }
 const recaps=[
+  [0,'Before the ambush','New Kowloon-7 is a city of machines built around the wreck of an orbital elevator. Vex-9, known as the Jade Piston, made sure Uncle Bao’s deals were honored. Bao led the Crimson Circuit. Tweak, Vex’s mechanic and longtime friend, runs a garage in Little Shenzhen. Kael-Zero was Vex’s second-in-command.'],
   [0,'Betrayed at the docks','Kael-Zero betrayed Vex and sold off his body. Tweak rescued Vex’s surviving core. Vex needs a body to borrow and a way to find the buyers.'],
   [2,'Out of the docks','Vex got past the checkpoint while Tweak copied the auction records. The workshop is the next stop.'],
   [4,'The list of buyers','Torq has the right arm, Vane has the legs, and Lady Silicone has the torso. Kael kept the head. Tweak offers an upgrade so Vex can take over Torq’s heavily protected guard.'],
   [8,'The arm','Vex recovered his right arm. Its plasma rifle can now be used in a borrowed body. Inspector Vane is the next lead.'],
-  [12,'The legs','Vane signed for the legs before Kael’s auction, linking him to the ambush. Taking the legs triggered a district lockdown.'],
+  [12,'The legs','Vane signed the seizure order before the ambush. The vault also lists crew backups as collateral on that order. Taking the legs triggered a district lockdown.'],
   [13,'After the escape','Tweak secured the legs. Vex can reach Lady Silicone’s casino table by taking over Sterling, one of her invited guests.'],
   [16,'A body again','Lady Silicone caught Vex cheating at dice and sent her guards after him. Vex recovered the torso and fitted the arm and legs that Tweak delivered. Kael still has the head.'],
-  [17,'The Crimson Spire','With the lifts sealed, Vex rode a rocket to the tower. The auction records now reveal that Kael sold the crew’s backup keys as well.'],
+  [17,'The Crimson Spire','Vex crossed the exchange perimeter on a cargo booster. Tweak matched the vault receipt to the auction records. Kael sold the crew’s backup keys along with Vex’s chassis.'],
   [19,'The safe','Vex disabled the charge in the safe with an EMP and defeated Kael. The head is ready to recover.'],
   [20,'Vex-9 returns','Vex recovered his head and made the auction records public. The Crimson Circuit knows who betrayed them. Vex is back in charge.'],
 ]
 const opening=[
-  ['GHOST-DRIVE','Vex-9 online. Last recorded location: Foundry Docks. Body destroyed. Memory intact.'],
-  ['VEX-9','I remember Uncle Bao’s toast. Then Kael-Zero, my own lieutenant, led me into an ambush.'],
-  ['KAEL-ZERO • AUCTION','Cut Vex’s body into lots. Sell the arm, legs and torso. I’m keeping his head.'],
-  ['VEX-9','Kael sold my body piece by piece. He thinks my mind went into the furnace with the rest of me.'],
-  ['TWEAK • GARAGE COMMS','I found your core on the scrap belt and brought you to my workshop. You’re upstairs. That little core is all you’ve got left.'],
-  ['VEX-9','Then I’ll borrow another robot’s body. Find me a dock worker who can get past Kael’s guards.'],
-  ['TWEAK • GARAGE COMMS','Take the lift down. Follow the gold marker to the docks and use Q near the yellow work robot. Keep the guards busy while I copy the auction records.']
+  ['VEX-9','New Kowloon-7 grew around the wreck of an orbital elevator. Everyone here is a machine. Metro-Security runs the upper city. Down here, the syndicates collect protection money.','city'],
+  ['VEX-9','I’m Vex-9. They call me the Jade Piston. I make sure people honor their deals with Uncle Bao, the head of the Crimson Circuit. My oldest friend, Tweak, is the mechanic who keeps this gold chassis running.','identity'],
+  ['TWEAK','You know I’ll always patch you up, Vex. But Kael had his crew clear the docks. Why doesn’t your own lieutenant want witnesses when you pick up the shipment?','warning'],
+  ['VEX-9','I should’ve listened. Kael-Zero called it a routine pickup at the Foundry Docks. His guards were already waiting.','ambush'],
+  ['KAEL-ZERO • AUCTION','Strip Vex down for auction. Sell the arm, the legs, and the torso. I’m keeping his head.','sale'],
+  ['GHOST-DRIVE','Vex-9 online. Last recorded location: Foundry Docks. Body destroyed. Memory intact.','salvage'],
+  ['TWEAK • GARAGE COMMS','I pulled your Ghost-Drive off the scrap belt just before it reached the furnace. You’re upstairs at my garage. That little core is all I could save, but your mind is still in it.','loft'],
+  ['VEX-9','Then I’ll take over another robot’s body. Help me find out who bought my parts, Tweak. I’m getting my chassis back.','loft'],
+  ['TWEAK • GARAGE COMMS','Take the lift down and follow the gold marker to the docks. Get close to the yellow dock worker and press Q to take over its body. Keep the guards busy while I copy the auction records.','loft']
 ]
 export function zeroDay(data,a){
-  const {hero,menu,panel,save,tip,fx,placeCore,insert}=a
+  const {hero,menu,panel,save,tip,fx,placeCore,insert,actionScene}=a
   const d=data.jade??={step:0,log:[],stock:[0,0,0,0],epoch:0,turf:0}
   d.bays??={}
   d.defeated??=[]
@@ -186,11 +193,33 @@ export function zeroDay(data,a){
     arrived=true
     a.say(...lines)
   }
+  const actionBeats={
+    gate:[1.28,'Dock checkpoint'],
+    magnet:[1.15,'Magnet crane'],
+    lockdown:[1.18,'Precinct lockdown'],
+    dice:[1.16,'Servo-Dice • Neon Pagoda'],
+    assembly:[1.75,'Chassis reassembly'],
+    breach:[1.14,'Crimson Spire landing court'],
+    emp:[1.1,'Detonator disconnected. Safe unlocked.'],
+    refit:[1.6,'Tactical head'],
+  }
   function event(kind,at,finish){
-    cue={kind,at,elapsed:0,finish}
+    const beat=actionBeats[kind]
+    const current={kind,at,elapsed:0}
+    cue=current
+    if(!beat)return
+    const [duration,label]=beat
+    actionScene(label,duration,dt=>performCue(dt),()=>{
+      if(cue!==current)return
+      performCue(Math.max(0,duration-current.elapsed))
+      if(kind==='breach' && a.host()===hero)hero.g.position.y=0
+      finish?.()
+      if(cue===current)cue=null
+      appearance()
+    })
   }
   function appearance(){
-    scenery(d.step,a.time(),d.emp,cue)
+    scenery(d.step,a.time(),d.emp,cue,a.host())
     core.visible=d.step<20
     core.position.set(0,d.step<16?.71+Math.sin(a.time()*4)*.085:1.98,0)
     for(const c of base)c.visible=d.step>=16
@@ -199,6 +228,8 @@ export function zeroDay(data,a){
       plate=true
     }
     if(d.step>=16)base[5].visible=d.step===20
+    if(cue?.kind==='breach' && a.host()===hero)
+      hero.g.position.y=3.8*Math.max(0,1-(cue.elapsed/.68)**2)
   }
   function go(step,line,reward=0){
     standDown()
@@ -249,13 +280,13 @@ export function zeroDay(data,a){
       ['DESK SERGEANT','Evening, Detective 404. The evidence vault is sealed. The cleaning robot still uses the service passage.'])
     if(before===9)live(
       ['CHIEF VANE','Leave the evidence register open. I’ll be back in a minute.'],
-      ['TWEAK','Only Vane can open the vault. When he steps out, take over his body and use his access key.'])
+      ['TWEAK','Vane’s badge opens the vault quietly. If you can’t get to him, loop the camera or deal with the guard.'])
     if(before===10)live(
       ['VAULT SYSTEM','Chief Inspector recognized. Evidence release requires a manual confirmation.'],
-      ['VEX-9','Those are my legs. Vane logged them before the sale. He knew about the ambush before it happened.'])
+      ['VEX-9','That seizure order is dated before the ambush. Pull a copy before we take the legs.'])
     if(before===13)live(
-      ['PAGODA HOST','Welcome aboard, Mr Sterling. Lady Silicone reserved the house table for you.'],
-      ['VEX-9','That’s my torso in the display case. I’ll play Lady Silicone for it. The table’s magnetic. I can rig both dice.'])
+      ['PAGODA HOST','Welcome, Mr Sterling. Lady Silicone wants a spectacle. She’ll put the display piece up if you stake your seat at her table.'],
+      ['VEX-9','That’s my torso behind the glass. And that magnetic table will let me nudge the dice. Let’s see how much she wants her spectacle.'])
   }
   function escape(){
     a.heat(0)
@@ -306,13 +337,24 @@ export function zeroDay(data,a){
     return true
   }
   function confrontKael(clearedGuards) {
-    go(18,clearedGuards?'Cleared the penthouse.':'Broadcast the sale ledger to the Crimson Circuit.')
+    go(18,clearedGuards?'Cleared the landing court.':'Broadcast the sale ledger to the Crimson Circuit.')
     live(
       ['VEX-9',clearedGuards?'The guards are down. I’m sending the sale records to the whole crew. They deserve to know who sold them out.':
         'Look at the records. Kael sold your backup keys to Metro-Security. He can lock you out of your own memories. Put your weapons down.'],
       ['KAEL-ZERO','One more step and I trigger the charge in the safe. You’ll never get your head back.'],
       ['TWEAK','The detonator needs power. Use E by the safe to fire an EMP from your reactor before you attack Kael.'],
     )
+  }
+  function recoverVault(terminal=sites[3]){
+    if(d.step<9||d.step>11)return false
+    go(12,'Hydraulic legs recovered.')
+    a.heat(75)
+    event('lockdown',terminal,()=>live(['METRO-SECURITY','Evidence removed without authorization. All units, seal the district.'],
+      ['VEX-9','Vane signed the seizure order before the ambush. The receipt lists the crew’s backups as collateral. Tweak, take a look.'],
+      ['TWEAK',crew.kite
+        ?'The precinct’s patrol Kite can get you out. You can also leave the district on foot. I’ll have your legs sent to the workshop once you’re clear.'
+        :'Get clear of the district. I’ll have your legs sent to the workshop once you’re out.']))
+    return true
   }
   function act(run){
     const interaction=d.step===3?crew.tweak:goal()??site()
@@ -351,7 +393,8 @@ export function zeroDay(data,a){
           ['VEX-9','It’s me. You got the auction records. Who bought my body?'],
           ['TWEAK','Big Torq bought your right arm for its plasma rifle. Inspector Vane took your legs and locked them up as evidence.'],
           ['VEX-9','Where are my torso and head?'],
-          ['TWEAK','Lady Silicone put your torso on display at her casino. Kael kept your head in his penthouse.'],
+          ['TWEAK','Lady Silicone put your torso on display at her casino. Kael kept your head at the exchange.'],
+          ['TWEAK','There’s a second line under the chassis sales. It’s marked escrow. I can’t open it without the original transfer receipt.'],
           ['VEX-9','Then I start with Torq. With my rifle back, I’ll have a chance at the precinct.'],
           ['TWEAK','Take the scrap I set aside for you. It covers the upgrade you need to take over Torq’s heavy guard.']])
         break
@@ -378,13 +421,7 @@ export function zeroDay(data,a){
         live(['TWEAK','I’ve connected your arm to the bodies you borrow. Next stop, Precinct 4. Take over Detective 404 so you can get past the desk.'])
         break
       case 11:
-        go(12,'Hydraulic legs recovered.')
-        a.heat(75)
-        event('lockdown',sites[3])
-        live(['METRO-SECURITY','Evidence removed. Unauthorized control of Inspector Vane detected. All units, seal the district.'],
-          ['TWEAK',crew.kite
-            ?'The precinct’s patrol Kite can get you out. You can also leave the district on foot. I’ll have your legs sent to the workshop once you’re clear.'
-            :'Get clear of the district. I’ll have your legs sent to the workshop once you’re out.'])
+        recoverVault()
         break
       case 14:
         timing('Servo-Dice • Neon Pagoda',['Nudge the first six','Nudge the second six'],()=>{
@@ -407,12 +444,12 @@ export function zeroDay(data,a){
         timing('Orbital cargo booster',['Clamp','Clear the skyline','Release'],()=>{
           a.release()
           play('launch',[['TWEAK','That rocket has no guidance system. How are you getting off it?'],['VEX-9','I’ll steer it into the tower and jump before impact. My legs have thrusters now.'],
-            ['KAEL-ZERO','He’s coming through the roof. Get up here!']],()=>{
+            ['KAEL-ZERO','He’s over the perimeter. Get to the landing court!']],()=>{
             placeCore(sites[5].x,sites[5].z)
             a.focus()
             go(17,'Breached the Crimson Spire.')
             event('breach',sites[5])
-            live(['TWEAK','The auction records show Kael sold the crew’s backup keys as well as your body. Show the guards what he did, or fight your way through.'])
+            live(['TWEAK','I matched the vault receipt to the escrow entry. Kael sold the crew’s backup keys. Show his guards the signatures. They’re next on that list.'])
           })
         })
         break
@@ -431,8 +468,11 @@ export function zeroDay(data,a){
         break
       case 19:
         a.release()
-        go(20,'The Jade Piston sits on the Crimson Circuit throne.',12000)
-        play('throne',[['KAEL-ZERO','Vex, take half. We can still run the city together.'],['VEX-9','You sold the crew’s backups. You’re done here, Kael.'],['GHOST-DRIVE','Original head connected. Sight and voice restored.'],['VEX-9','This is Vex-9. I’m back in one piece. The records are public. If you want to deal with the Crimson Circuit, call me.']])
+        event('refit',site(),()=>{
+          go(20,'The Jade Piston sits on the Crimson Circuit throne.',12000)
+          live(['GHOST-DRIVE','Original head connected. Sight and voice restored.'],
+            ['VEX-9','This is Vex-9. I’m back in one piece. The records are public. If you want to deal with the Crimson Circuit, call me.'])
+        })
         break
       case 20:
         if(d.ghost&&h.role!=='Resident')return tip('Q a civilian to complete Ghost Mode')
@@ -524,7 +564,9 @@ export function zeroDay(data,a){
     const buttons=goods.flatMap((name,i)=>[
       ['Buy',()=>trade(i,1,back),['buy',name]],['Sell',()=>trade(i,-1,back),['sell',name]],
     ])
-    if(d.step>=13&&!d.leak&&d.stock[2]>0)buttons.push(['Leak Zero-Day Chip • Raise silicon prices',()=>{
+    const canLeak=d.step>=13&&!d.leak&&d.stock[2]>0
+    if(canLeak)a.discover('marketLeak')
+    if(canLeak)buttons.push(['Leak Zero-Day Chip • Raise silicon prices',()=>{
       d.stock[2]--
       d.leak=true
       save()
@@ -533,7 +575,7 @@ export function zeroDay(data,a){
     if(dist(a.host(),sites[n])<12)buttons.push(['Maintenance bay',()=>bay(n,returnToMarket),['home','Cargo storage and repairs']])
     else buttons.push(['Locate bay',()=>a.pin(sites[n]),['map',regions[n]]])
     buttons.push(['Street jobs',a.jobs,['job','Dispatch']],['Ghost-Drive journal',journal,['book','Story so far']])
-    menu('Trade market',marketHeader(n)+marketRows(i=>marketBalance('Price',list[i])+
+    menu('Trade market',marketHeader(n)+'<p>Prices are per unit in this district. Buy low, travel, and sell where the price is higher. F1 opens the field guide.</p>'+marketRows(i=>marketBalance('Price',list[i])+
       marketBalance('On hand',d.stock[i]))+
       '<p class="exchange-tip">'+icon('radio')+'<span><strong>Scrap-Net</strong> '+(a.wanted()?'Crackdown. Black Ice in demand.':
         'Tip from Tweak • Best oil bid in '+regions[best]+' · '+marketNumber(prices(best)[0])+' Scrap')+'</span></p>',
@@ -552,9 +594,9 @@ export function zeroDay(data,a){
   }
   function objective(){
     const why=orders[chapter()]
-    if(a.atHome())return {title:'Leave Wrench-Monkey’s Loft',hint:a.host().altitude>0?'Take the lift down to the garage':'Exit the garage and follow the gold marker',why,reason:'Start at the docks to find out who bought your body.'}
+    if(a.atHome())return {title:'Leave Wrench-Monkey’s Loft',hint:a.host().altitude>0?'Take the lift down to the garage':'Exit the garage and follow the gold marker',why,reason:'Head to the Foundry Docks to find out who bought your chassis parts.'}
     return {title:d.step===20&&d.raid==null?'New Kowloon-7':goal()?.name||current()[2],
-      hint:d.emp?'Safe disabled • Strike Kael with X':d.raid!=null?(d.ghost?'Civilian only • ':'')+'E to take '+regions[d.raid]:stepHint(),why,reason:reason()}
+      location:chapterLocations[current()[1]],hint:d.emp?'Safe disabled • Strike Kael with X':d.raid!=null?(d.ghost?'Civilian only • ':'')+'E to take '+regions[d.raid]:stepHint(),why,reason:reason()}
   }
   const reason=()=>d.raid!=null&&d.step===20
     ? 'Win the district to strengthen the Crimson Circuit’s hold on the city.' : reasons[d.step]||''
@@ -584,9 +626,10 @@ export function zeroDay(data,a){
     },['job','Choose a district to contest']])
     if(a.relayKnown())buttons.push(['Lost Frequency',()=>a.relayBrief(undefined,journal),
       ['radio',a.relayProgress()+'/4 • '+(relay?relay.site:'Trace the old outpost broadcasts')]])
+    buttons.push(['Investigations',a.investigations,['book','Read multi-stage side stories']])
     buttons.push(['Communicator',a.comms,['mail','Read campaign orders and discover district leads','P']])
     const recovered=parts.filter((p,i)=>d.step>=[8,12,16,20][i])
-    menu('Mission journal','<section class="jade-next"><small>'+chapters[chapter()]+'</small><h3>'+next.title+'</h3><p>'+
+    menu('Mission journal','<section class="jade-next"><small>'+chapters[chapter()]+'</small>'+(next.location?'<p>'+next.location+'</p>':'')+'<h3>'+next.title+'</h3><p>'+
       next.hint+'</p>'+(next.reason?'<p>'+next.reason+'</p>':'')+'<p>'+next.why+'</p></section><p>'+recap+'</p>'+(active?'<p><strong>Active job</strong> · '+active+'</p>'
         :relay?'<p><strong>Tracked district lead</strong> · Lost Frequency • '+relay.site+'</p>':'')+
       (d.step>=4?'<p>Chassis recovered '+recovered.length+' / '+parts.length+(recovered.length?' · '+recovered.join(', '):'')+'</p>':''),
@@ -602,9 +645,8 @@ export function zeroDay(data,a){
   function performCue(dt){
     if(!cue)return
     const {at,kind,elapsed}=cue
-    if(kind==='assembly' && dist(a.player(),at)>5.5)return
     cue.elapsed+=dt
-    const trigger=kind==='magnet'?.65:0
+    const trigger=kind==='magnet'?.65:kind==='breach'?.52:kind==='refit'?1.43:0
     if(elapsed<=trigger && cue.elapsed>trigger){
       if(kind==='breach')fx.fireball({x:at.x+3,z:at.z-2},2)
       if(kind==='breach'||kind==='magnet')a.impact(.75)
@@ -616,12 +658,16 @@ export function zeroDay(data,a){
       }
       if(kind==='dice'||kind==='breaker'||kind==='assembly')
         fx.burst(at,1,kind==='assembly'?0xffce52:0x68ffff)
+      if(kind==='refit'){
+        const h=a.host()
+        fx.spray(h,1.98,0x68ffbe,16)
+        a.impact(.24)
+      }
       if(kind==='magnet'){
         settleWreck(crew.torq)
         fx.spray(at,.8,0xffbb60,25)
       }
     }
-    if(cue.finish && cue.elapsed>=1.7)return cue.finish()
     if(cue.elapsed>2.8)cue=null
   }
   const routeActors={0:'dig',8:'detective',9:'janitor',10:'vane'}
@@ -683,7 +729,7 @@ export function zeroDay(data,a){
       text('chapter','SAFEHOUSE  •  L JOURNAL')
       text('case','Wrench-Monkey’s Loft')
       text('task',h.altitude>0?'Take the lift down to the garage':'Exit the garage to follow the gold marker')
-      text('objective-reason','Start at the docks to find out who bought your body.')
+      text('objective-reason','Head to the Foundry Docks to find out who bought your chassis parts.')
       return
     }
     if(!a.available())return
@@ -701,8 +747,11 @@ export function zeroDay(data,a){
       (d.step===1&&(exposed()||h.role==='Officer'))||(d.step===15&&ids.includes(unit())))return []
     return ids.filter(id=>!pinned(id)).map(id=>crew[id])
   }
-  return {objective,goal,act,enemies,eject:a.eject,linked,down,tick,status,journal,market,restore,exposed,heavy,appearance,crew,sites,
-    present,render:(t,i,pixels,age)=>sceneId&&film(sceneId,t,i,pixels,age),playing:()=>!!sceneId,
+  return {objective,goal,act,recoverVault,enemies,eject:a.eject,linked,down,tick,status,journal,market,restore,exposed,heavy,appearance,crew,sites,
+    present,render:(elapsed,index,...args)=>{
+      if(sceneId)film(sceneId==='slag'?opening[index][2]:sceneId,elapsed,index,...args)
+    },playing:()=>!!sceneId,
+    liveShot:index=>sceneId==='slag'&&opening[index][2]==='loft'&&a.inLoft(),
     replay:()=>play('slag',opening),target,chapter,
     allowed:o=>!o.defeated&&(o===target()||!!o.jade&&present(o)&&!['kael','torq','tweak'].includes(o.jade)&&
       (d.step>0||!opposition[1].includes(o.jade))&&

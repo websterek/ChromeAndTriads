@@ -556,31 +556,49 @@ export function floorPlan(place, room, roof, { box, finish, panel, glow }, tint)
   }
 }
 
-export function walkInside(plan, o, dx, dz, origin) {
-  let x = (o.x - origin) * plan.side,
-    z = o.z
-  const allowed = (u, v) => {
-    if (plan.trip) return between(u, 8.56, 10.44) && between(v, 0.04, 2.04)
-    const main = between(u, -7.5, 7.56) && between(v, -2.46, 6.52)
-    const door = plan.depth && between(u, -8.6, -7.4) && Math.abs(v) < 1.36
-    const wing = plan.depth && between(u, -12.52, -8.42) && Math.abs(v) < plan.depth / 2 - 0.48
-    const landing = between(u, 8.48, 15.46) && between(v, -6.04, -2.95)
-    const balcony = between(u, 11.55, 15.46) && between(v, -3, 3.98)
-    const lane = between(u, 8.56, 10.44)
-    const upper = o.altitude === height
-    const access = plan.elevator
-      ? upper
-        ? lane && between(v, -3.2, 2.04)
-        : between(u, 7.44, 10.44) && between(v, 0.04, 2.04)
-      : (lane && between(v, -3.2, 6.5)) || (between(u, 7.4, 10.44) && between(v, 3.66, 6.5))
-    if (!(
-      access ||
-      ((!plan.elevator || upper) && (landing || balcony)) ||
-      (!upper && (main || door || wing))
-    ))
-      return false
-    return !plan.barriers.some(([a, b, w, d]) => Math.abs(a - u) < w && Math.abs(v - b) < d)
+function floorOpen(plan, u, v, altitude) {
+  if (plan.trip) return between(u, 8.56, 10.44) && between(v, 0.04, 2.04)
+  const main = between(u, -7.5, 7.56) && between(v, -2.46, 6.52)
+  const door = plan.depth && between(u, -8.6, -7.4) && Math.abs(v) < 1.36
+  const wing = plan.depth && between(u, -12.52, -8.42) && Math.abs(v) < plan.depth / 2 - 0.48
+  const landing = between(u, 8.48, 15.46) && between(v, -6.04, -2.95)
+  const balcony = between(u, 11.55, 15.46) && between(v, -3, 3.98)
+  const lane = between(u, 8.56, 10.44)
+  const upper = altitude === height
+  const access = plan.elevator
+    ? upper
+      ? lane && between(v, -3.2, 2.04)
+      : between(u, 7.44, 10.44) && between(v, 0.04, 2.04)
+    : (lane && between(v, -3.2, 6.5)) || (between(u, 7.4, 10.44) && between(v, 3.66, 6.5))
+  if (!(
+    access ||
+    ((!plan.elevator || upper) && (landing || balcony)) ||
+    (!upper && (main || door || wing))
+  ))
+    return false
+  return !plan.barriers.some(([a, b, w, d]) => Math.abs(a - u) < w && Math.abs(v - b) < d)
+}
+
+export function interiorFloor(plan, origin, point) {
+  return floorOpen(plan,(point.x-origin)*plan.side,point.z,point.altitude||0)
+}
+
+export function interiorLine(plan, origin, a, b) {
+  const count=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/.15)
+  const altitude=a.altitude||0
+  if(Math.abs(altitude-(b.altitude||0))>1)return false
+  for(let i=1;i<count;i++){
+    const f=i/count
+    const u=(a.x+(b.x-a.x)*f-origin)*plan.side
+    const v=a.z+(b.z-a.z)*f
+    if(!floorOpen(plan,u,v,altitude))return false
   }
+  return true
+}
+
+export function walkInside(plan, o, dx, dz, origin) {
+  let x = (o.x - origin) * plan.side, z = o.z
+  const allowed = (u, v) => floorOpen(plan,u,v,o.altitude)
   const n = Math.ceil(Math.hypot(dx, dz) / 0.16)
   for (let i = 0; i < n; i++) {
     if (allowed(x + (dx * plan.side) / n, z)) x += (dx * plan.side) / n

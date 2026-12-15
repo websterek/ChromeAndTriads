@@ -3,6 +3,9 @@ import * as T from 'three'
 
 // Shell paint, display light and headgear. Names stay stable across translations.
 const cast = {
+  'VEX-9': ['#d89b3f','#79f6bd','crown'],
+  TWEAK: ['#52857d','#b3eee0','goggles'],
+  'KAEL-ZERO': ['#84949f','#ff8066','aerial'],
   SABLE: ['#92334a','#ffd592','cap'],
   VALE: ['#923ef4','#64ffff','crown'],
   PIP: ['#28b799','#fbff86','aerial'],

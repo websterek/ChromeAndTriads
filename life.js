@@ -137,7 +137,7 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
     scatter(s, s, 0xffac20)
     if (source === 'raid') crime(15)
     tone(135)
-    if (source !== 'storm') tip('Power diverted • Traffic slows and cameras go dark')
+    if (source !== 'storm' && source !== 'reserve') tip('Power diverted • Traffic slows and cameras go dark')
     return true
   }
   function restore(s) {

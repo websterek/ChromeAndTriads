@@ -26,7 +26,7 @@ export function titleScene(hero) {
   batch((box) => {
     for (let i = 0; i < 120; i++) {
       const c = new T.Color('#182737').lerp(new T.Color('#6a5260'), Math.pow(i / 120, 3))
-      box(0, 7 - i * 0.106, -27, 70, 0.112, 0.1, c)
+      box(0, 7 - i * 0.106, -27, 70, 0.106, 0.1, c)
     }
     for (let i = 0; i < 190; i++)
       box(random() * 48 - 24, random() * 7, -26, 0.026, 0.026, 0.04, random() > 0.5 ? '#b5bdff' : '#905dac')
@@ -35,7 +35,7 @@ export function titleScene(hero) {
     for (let j = 0; j < 90; j++) {
       const y = (j - 45) * 0.097
       const c = new T.Color('#a96968').lerp(new T.Color('#f0d998'), j / 90)
-      box(0, y, -22, 2 * Math.sqrt(19.2 - y * y), j < 40 ? 0.049 : 0.099, 0.1, c)
+      box(0, y, -22, 2 * Math.sqrt(19.2 - y * y), j < 40 ? 0.049 : 0.097, 0.1, c)
     }
     for (let i = 0; i < 43; i++)
       box(
@@ -113,6 +113,7 @@ export function titleScene(hero) {
   actor.scale.setScalar(4)
   actor.rotation.y = 2.57
   actor.position.set(0, -5, 5)
+  actor.children[6].visible = false // The street shadow plane would hover above the diorama floor.
   actor.children[1].rotation.z = -0.1
   actor.children[3].rotation.z = 0.1
   actor.children[2].rotation.z = -0.17
@@ -121,11 +122,11 @@ export function titleScene(hero) {
   scene.add(actor)
   const specks = new T.BufferGeometry(),
     pts = []
-  for (let i = 0; i < 200; i++) pts.push(random() * 44 - 22, random() * 24 - 12, 9)
+  for (let i = 0; i < 200; i++) pts.push(random() * 44 - 22, random() * 24 - 12, -25)
   specks.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
   const stars = new T.Points(
     specks,
-    new T.PointsMaterial({ color: '#d8b8b2', size: 1.75, opacity: 0.65, transparent: true }),
+    new T.PointsMaterial({ color: '#d8b8b2', size: 1.75, opacity: 0.65, transparent: true, depthWrite: false }),
   )
   scene.add(stars)
   return function render(t, pixels) {

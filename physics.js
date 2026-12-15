@@ -10,7 +10,7 @@ import { streets } from './roads.js'
 import { outageAt } from './life.js'
 import { limit, waterRuns, freight, sea } from './frontier.js'
 import { World, Vec2, Box, Circle } from 'planck'
-import { clear, solid, removeSolid, level, deckHeight, deckX, deckSurfaces, deckWidth, deckSlab, rampEntry, viaducts, crossings, obstacles, inCanal, canal } from './layout.js'
+import { clear, solid, removeSolid, level, deckHeight, deckX, deckSurfaces, deckWidth, deckSlab, rampEntry, rampConnection, viaducts, crossings, obstacles, inCanal, canal } from './layout.js'
 import { opening } from './vertical.js'
 import { damageStep, drawDamage, shatter, topple } from './destruction.js'
 import { bots, cars, props, dist, fixtures, streetDetails } from './world.js'
@@ -170,6 +170,7 @@ export function initPhysics(onImpact, onLand = () => {}, trafficCenter) {
     else if (car.civilian && localCars<6 && relocate(car,0,neighborhoodStarts)) localCars++
     else relocate(car)
   })
+  const driverRams=new WeakSet()
   world.on('pre-solve', (contact) => {
     const fa = contact.getFixtureA(),
       fb = contact.getFixtureB()
@@ -195,7 +196,17 @@ export function initPhysics(onImpact, onLand = () => {}, trafficCenter) {
       return collisionHeight(body,local?.y)
     }
     if(a && b){
-      if(!bandsOverlap(collisionBase(a),heightAt(a,fa),collisionBase(b),heightAt(b,fb)))contact.setEnabled(false)
+      if(!bandsOverlap(collisionBase(a),heightAt(a,fa),collisionBase(b),heightAt(b,fb))){
+        contact.setEnabled(false)
+        return
+      }
+      if(driver && (a===driver || b===driver) && (a===driver?b:a).type==='Patrol'){
+        const normal=contact.getWorldManifold(null)?.normal
+        const velocity=driver.rigid.getLinearVelocity()
+        const approach=normal ? (a===driver?1:-1)*(velocity.x*normal.x+velocity.y*normal.y) : 0
+        if(approach>2)driverRams.add(contact)
+        else driverRams.delete(contact)
+      }
       return
     }
     const body=a||b
@@ -289,7 +300,8 @@ export function initPhysics(onImpact, onLand = () => {}, trafficCenter) {
     }
     if (driver && (a === driver || b === driver)) {
       const point=impulse>14500 && contact.getWorldManifold(null)?.points[0]
-      impact(driver, impulse, a && b && a.type && b.type, point && {x:point.x,z:point.y})
+      const other=a===driver?b:a
+      impact(driver, impulse, other?.type ? other : null, point && {x:point.x,z:point.y}, driverRams.has(contact))
     }
   })
 }
@@ -318,12 +330,12 @@ function control(car, gas, steering, brake, slip = 0) {
   const road = !flying && !afloat
   const playerCar = car === driver && road && !car.bike && !spec.tracks
   let lock = .61 * spec.lock * load / (1 + pace * .043 + (pace * .037) ** 2)
-  // Full keyboard input should build into the turn, with more steering
-  // available for parking than for changing lanes at speed.
-  if (playerCar) lock *= .94 / (1 + pace * .018)
+  // Give parking turns more lock while keeping highway input progressive.
+  if (playerCar) lock *= 1.04 / (1 + pace * .02)
+  else if (car === driver && car.bike && road) lock *= 1.05
   if (car.pilotBoost) steering *= 1.14
   car.speed = speed
-  const response = spec.response * (steering ? playerCar ? .8 : 1 : 1.45)
+  const response = spec.response * (steering ? playerCar ? .88 : 1 : 1.45)
   car.turn += (steering * lock - car.turn) * response
   if (car.hop) {
     b.setAngularVelocity(b.getAngularVelocity() * .87 + steering * .13)
@@ -334,12 +346,15 @@ function control(car, gas, steering, brake, slip = 0) {
   const traction = road ? 1 - clamp(slip,1.8) * .26 : 1
   const brakeForce = (road ? spec.brake ?? 15 : 14) * traction * (.65 + .35 * load)
   const drive = flying && car.thrust ? car.thrust : car.tuned ? 14 : spec.drive
+  const speedScale = car === driver ? .94 : 1
+  const boost = car.boosting ? 8 : 0
+  const top = ((car.top ?? (car.tuned ? 37 : 30)) + boost) * speedScale
   let thrust = gas * (car.pontoons ? .74 : 1) * (car.pilotBoost ? 1.2 : 1) * drive * load * (1 - car.damage * 0.4)
   if (car === driver && car.boosting && gas > 0) thrust += 12
   const stopping = gas * speed < 0 && pace > .15
   if (stopping) thrust = -clamp(speed / step, brakeForce)
-  if ((speed < -9 && gas < 0) || (speed > (car.top ?? (car.tuned ? 37 : 30)) + (car.boosting ? 8 : 0) && gas > 0))
-    thrust = 0
+  else thrust *= speedScale
+  if ((speed < -9 * speedScale && gas < 0) || (speed > top && gas > 0)) thrust = 0
   if (brake) thrust = -clamp(speed * 6, brakeForce)
   else if (!gas) thrust = -clamp(speed * 1.6, 2.4)
 
@@ -402,7 +417,9 @@ function buildLanes() {
           p.z = a.z
           p.x = deckX(skyway, a.z) - sign * Math.min(3.35, offset)
         }
-        p.open = p.deck !== undefined || (clear(p.x, p.z, 1.65) && !parked.some((c) => dist(c, p) < 3.75))
+        const previous=lane.path.at(-1)
+        p.open = p.deck !== undefined || (clear(p.x, p.z, 1.65) &&
+          (!previous || rampConnection(previous,p,skyway)) && !parked.some((c) => dist(c, p) < 3.75))
         lane.path.push(p)
         const key = Math.floor(p.x / 3) + 256 * Math.floor(p.z / 3)
         if (!cells.has(key)) cells.set(key, [])
@@ -423,6 +440,7 @@ function buildLanes() {
               q.lane === lane ||
               p.dx * q.dx + p.dz * q.dz < -0.5 ||
               dist(p, q) > 1.65 ||
+              !rampConnection(p,q,p.deck) ||
               !usable(q)
             )
               continue

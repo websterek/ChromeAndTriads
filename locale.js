@@ -27,9 +27,12 @@ export function tr(text) {
 // Keep the HTML, CSS classes, SVG paths and key bindings intact.
 export function trHTML(html) {
   if (language !== 'pl') return html
-  return html.replace(/<[^>]*>|[^<]+/g, (part) =>
-    part.startsWith('<')
+  const exact = normalize(html)
+  if (Object.hasOwn(polish, exact)) return polish[exact]
+  return html.replace(/<kbd(?:\s[^>]*)?>[^<]*<\/kbd>|<[^>]*>|[^<]+/gi, (part) => {
+    if (/^<kbd/i.test(part)) return part.replace(/>Space</, '>Spacja<')
+    return part.startsWith('<')
       ? part.replace(/aria-label="([^"]*)"/g, (_, label) => 'aria-label="' + tr(label) + '"')
-      : tr(part),
-  )
+      : tr(part)
+  })
 }

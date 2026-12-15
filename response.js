@@ -228,7 +228,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
   const units = cars.filter(c=>c.type==='Patrol' && c.step)
   const active = []
   const attended = new WeakSet()
-  let incidentUnit = null
+  let incidentUnit = null, reportedUnit = null
   // Count simulation seconds independently for each escalation. Starting a
   // new tier late in a pursuit still gives its crew time to mobilize.
   const elapsed = [0,0,0,0,0,0]
@@ -244,6 +244,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
     c.nextMerge = 0
     c.route = null
     c.block=null
+    c.localResponse=false
     if(c===incidentUnit){
       incidentUnit=null
       c.incident=null
@@ -257,6 +258,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
     for (const m of mechs) disable(m)
     for (const c of [...active]) standDown(c)
     if(incidentUnit)standDown(incidentUnit)
+    reportedUnit=null
     elapsed.fill(0)
     nextCall = nextStomp = 0
   }
@@ -273,11 +275,25 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
       path:null, node:null, hold:null, route:[], slot, wait:0, stopped:0, replan:0,
     })
   }
+  function reportHit(car,now){
+    if(!units.includes(car) || active.includes(car) || reportedUnit?.car===car)return
+    reportedUnit={car,readyAt:now+.85,expires:now+8}
+  }
   function dispatch(p, stars, now) {
+    if(reportedUnit){
+      const {car,readyAt,expires}=reportedUnit
+      if(now>=expires || car.taken || car.towed || car.burning || car.damage>=.88)reportedUnit=null
+      else if(stars && !active.some(c=>c.slot===0) && now>=readyAt && availableUnits().includes(car)){
+        send(car,0)
+        active.push(car)
+        car.localResponse=true
+        reportedUnit=null
+      }
+    }
     const count = !stars ? 0 : ready(5,20) ? 3 : ready(3,9) ? 2 : ready(1,4) ? 1 : 0
     if(!stars)nextCall=0
     for (const c of [...active]) {
-      if (c.taken || c.towed || c.burning || c.damage >= 0.88 || c.slot >= count) standDown(c)
+      if (c.taken || c.towed || c.burning || c.damage >= 0.88 || (!c.localResponse && c.slot >= count) || !stars) standDown(c)
     }
     for (const c of units) {
       if (!c.rejoining || c.unloading || c.taken || c.towed || c.damage >= 0.88 || now < c.nextMerge) continue
@@ -494,7 +510,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
     }
     return false
   }
-  return { fleet, active, mechs, tick, reset, jam, hit, ready,
+  return { fleet, active, mechs, tick, reset, jam, hit, ready, reportHit,
     get onSignal(){return units.filter(c=>c.priority && !c.taken)},
     get incidentUnit(){return incidentUnit} }
 }

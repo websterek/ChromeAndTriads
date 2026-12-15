@@ -549,3 +549,15 @@ button, input, select, textarea {font-family: var(--pixel-type)}
     border-right: 2px solid #253a40;
   }
 }
+
+#cinema[data-action="true"] {background: none}
+#cinema[data-action="true"] :is(#take,#speaker-art,#speaker) {display: none}
+#cinema[data-action="true"] article {
+  display: block;
+  width: min(460px, 90vw);
+  bottom: 3vh;
+  text-align: center;
+  padding: 8px 14px;
+}
+#cinema[data-action="true"] #speech {font-size: clamp(16px, 2vw, 22px); margin: 0}
+#cinema[data-action="true"] #cinema-help {display: block; margin-top: 4px; font-size: 13px}

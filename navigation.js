@@ -1,4 +1,4 @@
-import { clear } from './layout.js'
+import { clear, rampConnection } from './layout.js'
 import { margin } from './roads.js'
 import { limit } from './frontier.js'
 
@@ -69,6 +69,18 @@ export function lineOpen(a, b, r = 0.48, airborne = false) {
     if (!clear(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, r, airborne,0,a,b)) return false
   return true
 }
+export function routeLineOpen(a,b,r,car) {
+  if(!lineOpen(a,b,r))return false
+  if(!car)return true
+  const n=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/2)
+  let previous=a
+  for(let i=1;i<=n;i++){
+    const point={x:a.x+(b.x-a.x)*i/n,z:a.z+(b.z-a.z)*i/n}
+    if(!rampConnection(previous,point))return false
+    previous=point
+  }
+  return true
+}
 export function pathTo(a, b, car = false, blocked = null, budget = Infinity, crossing = null) {
   const start = anchor(a, car, crossing),
     end = anchor(b, car, crossing)
@@ -125,7 +137,7 @@ export function pathTo(a, b, car = false, blocked = null, budget = Infinity, cro
           continue
         }
         let j = Math.min(points.length - 1, i + 12)
-        while (j > i + 1 && !lineOpen(points[i], points[j], car ? 1.5 : 0.5)) j--
+        while (j > i + 1 && !routeLineOpen(points[i], points[j], car ? 1.5 : 0.5, car)) j--
         i = Math.max(i + 1, j)
       }
       return route
@@ -137,6 +149,7 @@ export function pathTo(a, b, car = false, blocked = null, budget = Infinity, cro
         continue
       const c = routeCost(next, car, crossing)
       if (c === 255 || (blocked && next !== end && blocked(position(next)))) continue
+      if (car && !rampConnection(position(id),position(next))) continue
       if (
         i >= 4 &&
         (routeCost(id + ((next % width) - (id % width)), car, crossing) === 255 ||
