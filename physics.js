@@ -374,13 +374,15 @@ function control(car, gas, steering, brake, slip = 0) {
     const axle = car.bike ? 1.18 : 1.55
     const front = (car.sportSuspension ? 10.8 : car.stabilized ? 10 : 8.3) * spec.grip
     const rear = (car.sportSuspension ? 10 : car.stabilized ? 9 : 8.1) * spec.rear
-    // Braking loads the front axle. Space only loosens the rear when the
-    // driver turns at speed, so a straight stop stays stable.
+    // Ease rear grip at speed and let braking into a turn loosen it further.
     const transfer = clamp(-thrust * .012, .22)
-    const handbrake = brake && !car.bike
-      ? Math.min(1, (pace - 3) / 8) * Math.min(1, Math.abs(car.turn) * 4) : 0
+    const slidePace = Math.max(0, Math.min(1, (pace - 3) / 8))
+    const turnLoad = Math.min(1, Math.abs(car.turn) * 4)
+    const roadGrip = playerCar ? 1 - slidePace * .08 : 1
+    const brakeSlide = !car.bike && (brake || (playerCar && stopping))
+      ? slidePace * turnLoad * (playerCar ? .84 : .75) : 0
     tire(b, -axle, car.turn, front * traction * (1 + transfer))
-    tire(b, axle, 0, rear * traction * (1 - transfer) * (1 - Math.max(0, handbrake) * .75))
+    tire(b, axle, 0, rear * traction * roadGrip * (1 - transfer) * (1 - brakeSlide))
   }
   impulse(b, forward, thrust * m * step, pos)
 }
