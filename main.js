@@ -100,6 +100,7 @@ import { routes, crossings, deckWidth, level, updateDeck, deckX, deckHeight, cle
 import { dialogueCamera, portrait as speakerPortrait, voiceColor } from './dialogue.js'
 import './style.css'
 import './panels.css'
+import { installTooltips, optionHelp } from './tooltips.js'
 import './pixel-ui.css'
 import { streetClinics, portablePower } from './clinics.js'
 import { startFall, advanceFall, resetFall, cargoContact, cargoStrike } from './reactions.js'
@@ -207,6 +208,8 @@ const story = [
   [studio, 'One Last Verse', 'Play the reel at Karaoke • E at the counter'],
 ]
 const zeroSlot=globalThis.location?.hash!=='#ghost-signal'
+const garageName=zeroSlot?'Tweak’s workshop':'Night Crew garage'
+const garageDoor=()=>entrancePoint(den)
 let jade=null, sideStories
 let campaignStorage
 try { campaignStorage=globalThis.localStorage } catch {}
@@ -719,6 +722,7 @@ $('new-game').onclick = () => newGame()
 $('saved-games').onclick = savedGames
 $('options').onclick = () => settings()
 window.addEventListener('pointerdown', music.unlock)
+installTooltips()
 function tip(text) {
   $('message').textContent = tr(text)
   tipTime = 4
@@ -778,8 +782,10 @@ function menu(title, body, options = [], layout = '', actor = null, parent = nul
     const [label, action, detail] = choice
     const button = document.createElement('button')
     if (choice === back) button.className = 'return'
-    if (detail) describe(button, label, detail)
+    const helpContext={layout,heading:title}
+    if (detail) describe(button, label, detail,helpContext)
     else {
+      button.setAttribute('data-tooltip',optionHelp(label,helpContext))
       button.textContent = tr(label)
       if(layout!=='wheel'){
         button.className+=(button.className?' ':'')+'menu-plain'
@@ -1491,7 +1497,7 @@ function garage() {
     ['Emitter bench',benchMods],
   ]
   menu(
-    'Night Crew  /  Garage',
+    garageName,
     ownsTalon()?'TALON   •   ' +
       finishes[data.paint][0] +
       '   •   ' +
@@ -2127,14 +2133,14 @@ function archiveScene(options) {
   )
 }
 let renderMemory
-function insert(title, lines, finish) {
+function insert(title, lines, finish, location) {
   keys.clear()
-  film = { title, lines, finish, index:0, elapsed:0, options:[] }
+  film = { title, lines, finish, location, index:0, elapsed:0, options:[] }
   $('hud').hidden = true
   $('cinema').hidden = false
   caption()
 }
-function actionScene(label, duration, animate, finish) {
+function actionScene(label, duration, animate, finish, location) {
   keys.clear()
   film={action:{duration,animate},finish,age:0,elapsed:0}
   $('hud').hidden=true
@@ -2144,6 +2150,7 @@ function actionScene(label, duration, animate, finish) {
   cinema.style.setProperty('--voice',voiceColor('VEX-9'))
   cinema.hidden=false
   $('speech').textContent=tr(label)
+  cinemaLocation(location)
   $('cinema-help').textContent=tr('Esc to skip')
 }
 function sceneStart(title, lines, options) {
@@ -2154,6 +2161,11 @@ function sceneStart(title, lines, options) {
   $('cinema').hidden = false
   caption()
 }
+function cinemaLocation(parts) {
+  const label=$('cinema-location')
+  label.textContent=parts?.map(tr).join(' • ') || ''
+  label.hidden=!parts?.length
+}
 function caption() {
   let [who, line] = film.lines[film.index]
   const cinema = $('cinema')
@@ -2162,6 +2174,7 @@ function caption() {
   $('speaker-art').innerHTML = speakerPortrait(who)
   $('speaker').textContent = tr(who)
   $('speech').textContent = tr(line)
+  cinemaLocation(film.location?.(film.index))
   $('take').textContent = tr(film.title + '  /  ' + (film.index + 1) + ' OF ' + film.lines.length)
   film.elapsed = 0
   music.speak(who,tr(line),'scene')
@@ -2179,6 +2192,7 @@ function sceneStep(skip = false) {
   film = null
   $('hud').hidden = false
   $('cinema').hidden = true
+  cinemaLocation()
   $('cinema').setAttribute('data-briefing','false')
   $('cinema').setAttribute('data-action','false')
   $('cinema-help').textContent=tr('CLICK OR SPACE TO CONTINUE　 /　 ESC TO SKIP')
@@ -2270,7 +2284,7 @@ function sceneFrame(dt) {
     return
   }
   if(film.site)return missionFrame(film.site,film.age)
-  if(jade?.liveShot(film.index))return draw(dt,false)
+  if(jade?.liveShot(film.index))return jade.poseLiveShot(film.index,film.elapsed,()=>draw(dt,false))
   if(jade?.playing())return jade.render(film.elapsed,film.index,pixels,film.age,
     data.steady||reducedMotion?.matches,(kind,volume)=>music.contact(kind,volume),previousLineTime)
   const shot = film.lines[film.index][2]
@@ -4469,7 +4483,11 @@ function hack() {
     btn.textContent =
       i + 1 + ' ' + (bot.indoor?tr(bot.name):bot.jade?bot.name:survey.medic(bot) ? 'IONA' : bot === courier ? 'ROOK' : tr(bot.role.toUpperCase())) + (bot === goal() ? ' ◆' : '')
     btn.textContent += '  L' + targetLevel(bot)
-    if (!linkAllowed(bot)) btn.setAttribute('data-locked', 'true')
+    const allowed=linkAllowed(bot)
+    if (!allowed) btn.setAttribute('data-locked', 'true')
+    const description=bot.spec?.hint ?? abilities[bot.role]
+    btn.setAttribute('data-tooltip',tr(allowed ? description || 'Select this target to inspect its link locks.'
+      : 'Select this target to see why it cannot be linked.'))
     btn.onclick = () => selectBot(i)
     scan.buttons.push(btn)
     $('locks').append(btn)
@@ -5451,7 +5469,7 @@ function action(run = false) {
         'Journal','Memory game','The missing beat','Delivery job'][inside.id])
     }
     if (here === 'exit') {
-      const label = 'Exit ' + inside.name
+      const label = inside===den && zeroSlot ? 'Exit Tweak’s workshop' : 'Exit ' + inside.name
       if (run) playDoor(inside,false)
       return label
     }
@@ -5602,7 +5620,7 @@ function action(run = false) {
   }
   if (!ride && canEnter(den,p,2.9)) {
     if (run) playDoor(den,true)
-    return 'Enter Night Crew garage'
+    return zeroSlot ? 'Enter Tweak’s workshop' : 'Enter Night Crew garage'
   }
   if (!ride && host !== witness && dist(p, witness) < 3) {
     if (run) rescue()
@@ -6755,8 +6773,7 @@ function cameraBeat(dt,p,scoped) {
   return {turn,x,z,raise,zoom}
 }
 let thermalUntil=0
-let driveBlend = 0, wallBlend = 0,
-  vista = 0
+let wallBlend = 0, vista = 0
 const scopeCenter=new T.Vector2()
 const scopeOffset=new T.Vector2()
 function opticRange(item) {
@@ -6812,11 +6829,9 @@ function cameraTravelSpeed(p,dt) {
 }
 function follow(dt, p) {
   const scoped=scopeActive()
-  // Vehicles keep the walking heading and lead along their direction of travel.
-  const driving = ride && !data.steady && !scan && !inside && !sprint
-  const speed = driving ? Math.abs(ride.speed) : 0
-  const followSpeed = T.MathUtils.smoothstep(speed,1.2,6)
-  const targetYaw = sprint ? 0 : host.perch ? host.heading : host.wall ? wallAngle(host) : baseYaw
+  // Keep the street projection fixed and reveal the road through translation.
+  const driving = ride && !data.steady && !reducedMotion?.matches && !scan && !inside && !sprint
+  const targetYaw = sprint ? 0 : ride ? baseYaw : host.perch ? host.heading : host.wall ? wallAngle(host) : baseYaw
   yaw += Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw)) *
     (1 - Math.exp(-dt * (host.wall ? 12 : 5)))
   sn = Math.sin(yaw)
@@ -6830,7 +6845,7 @@ function follow(dt, p) {
   const travelSpeed=cameraTravelSpeed(p,dt)
   const autoWide=!data.steady&&!reducedMotion?.matches&&!inside&&!doorScene&&!scoped&&!scan&&
     !shutdown&&!film&&!railTrip&&!sprint&&!host.wall
-  const travelZoom=autoWide?4.4*T.MathUtils.smoothstep(travelSpeed,6.5,23):0
+  const travelZoom=autoWide?4.4*T.MathUtils.smoothstep(travelSpeed,6.5,ride?20.5:23):0
   const targetHeight = scoped ? 6.2 : scan ? (data.boost ? 24 : 17) : streetHalfHeight+travelZoom
   const close=shutdown&&!shutdown.steady
   const height=close?(shutdown.vehicle?7.2:4.7)+Math.max(0,shutdown.elapsed-.66)*1.5:
@@ -6840,8 +6855,8 @@ function follow(dt, p) {
   // ease back towards center during a slow reverse.
   const velocity = shutdown ? null : driving ? ride.rigid.getLinearVelocity() : shellSpeed ? {x:host.vx, y:host.vz} : null
   const vx = velocity?.x || 0, vz = velocity?.y || 0
-  const lead = Math.min(driving ? (ride.speed<0 ? .24 : .46) : .32,
-    halfHeight * .54 * Math.min(1,innerWidth/innerHeight) / Math.max(1,Math.hypot(vx,vz)))
+  const lead = Math.min(driving ? (ride.speed<0 ? .31 : .76) : .32,
+    halfHeight * (driving ? .66 : .54) * Math.min(1,innerWidth/innerHeight) / Math.max(1,Math.hypot(vx,vz)))
   const lookX = p.x + vx*lead, lookZ = p.z + vz*lead
   const followY = level(p) + jump * 0.65 + Math.min(jump, takeoff?.height || 0) * 0.35
   const switching = switchUntil > time && !data.steady
@@ -6867,9 +6882,8 @@ function follow(dt, p) {
   camera.updateProjectionMatrix()
   if(shutdown)focus.y=level(p)+.65
   wallBlend = T.MathUtils.damp(wallBlend, p.wall ? 1 : 0, 6, dt)
-  driveBlend = T.MathUtils.damp(driveBlend, driving ? .6 + .4*followSpeed : 0, 4.5, dt)
-  const depth = 29 + 5 * wallBlend + vista * 16 - 10 * driveBlend
-  camera.position.set(focus.x+beat.x+viewSin*depth,49+focus.y+beat.raise-7*wallBlend+vista*9,focus.z+beat.z+viewCos*depth)
+  const depth = 29 + 5 * wallBlend
+  camera.position.set(focus.x+beat.x+viewSin*depth,49+focus.y+beat.raise-7*wallBlend,focus.z+beat.z+viewCos*depth)
   camera.lookAt(focus.x+beat.x-viewSin*.8,focus.y+beat.raise,focus.z+beat.z-viewCos*.8)
   camera.translateZ(skylinePadding)
   motion.apply(camera, halfHeight)
@@ -9123,7 +9137,7 @@ function draw(dt = 0, teach = true) {
     witness.g.children[3].rotation.x = 1.9 + 0.43 * Math.sin(time * 5)
   }
   animateShards()
-  jade?.appearance()
+  jade?.appearance(film?.age)
   pixels.lighting(data.enhanced,inside?null:cityLights,p,rain.visible?conditions.rain:0,time,level(p)+jump)
   emergencies.draw(p, inside || cupSession || sprint)
   if(shutdown)shutdown.pose(shutdown.steady?1.4:animationTime(shutdown.elapsed),camera)
@@ -9189,6 +9203,10 @@ function map(canvas, full = false, local = false, centerOn = null) {
     if(!full)radarPulse(ctx,at.x,at.z,playerPulse())
     radarArrow(ctx,at.x,at.z,(full?0:yaw)-(ride?.angle ?? host.g.rotation.y))
   }
+  function garageMarker(){
+    const at=garageDoor()
+    if(full || dist(at,p)<54)label(at,'H','#f1adff',true)
+  }
   function busMarkers(){
     for (const stop of busStops) {
       const {x,z}=mapPixel(ctx,busMapPoint(stop,local))
@@ -9210,6 +9228,7 @@ function map(canvas, full = false, local = false, centerOn = null) {
     }
   }
   if(full&&!local){
+    for(const site of jade?.mapSites ?? [])radarMarker(ctx,site,'#edae7d',2,true)
     for(const stop of [...destinations,...fieldStops]){
       radarMarker(ctx,stop,'#071321',2.5)
       radarMarker(ctx,stop,stop.color,1.5)
@@ -9226,6 +9245,7 @@ function map(canvas, full = false, local = false, centerOn = null) {
       radarMarker(ctx,target,'#ffe454',2.4,true)
     }
     busMarkers()
+    garageMarker()
     playerMarker()
     ctx.restore()
     return
@@ -9293,7 +9313,6 @@ function map(canvas, full = false, local = false, centerOn = null) {
       dot(node, outage ? '#ff3e54' : '#ffb237', full ? 6 : 2)
     }
   }
-  dot(den, '#ea7aff', full ? 5 : 1.75)
   function accessMark(x,z,icon,color) {
     label({x,z},icon,color,true)
   }
@@ -9351,6 +9370,7 @@ function map(canvas, full = false, local = false, centerOn = null) {
     radarMarker(ctx,t,'#ffdd33',2.4,true)
   }
   if(full)busMarkers()
+  garageMarker()
   playerMarker()
   ctx.restore()
   if(!full)inkRadar(ctx,size)
@@ -9456,6 +9476,7 @@ function cityMap(local = false, section = '', centered = false) {
   menu(
     section || (local ? 'City map' : 'Region map'),
     '<div class="map-key"><button id="map-find-me" type="button">'+icon('scope')+' Find me</button><strong>◆ Route</strong>'+
+    '<button id="map-garage" type="button" aria-label="'+garageName+'"><b aria-hidden="true">H</b> Find garage</button>'+
     '<button id="map-bus-stops" type="button" class="map-key-bus"><span class="map-bus-icon" aria-hidden="true"></span> Bus stops</button>'+
     (local?'<button id="map-rail-stations" type="button" class="map-key-rail">■ Rail stations</button><span class="map-key-place">■ Places</span><span class="map-key-race">⚑ Race</span>':'<span class="map-key-place">■ Outposts</span>')+'</div>' +
       '<div class="city-map-canvas"><canvas aria-label="District map" id="city" width="270" height="270"></canvas>'+
@@ -9471,6 +9492,13 @@ function cityMap(local = false, section = '', centered = false) {
   )
   const back=()=>cityMap(local,section,centered)
   $('map-find-me').onclick=()=>cityMap(true,'',true)
+  const garage=garageDoor()
+  const pinGarage=()=>{
+    panel.close()
+    pin={...garage,name:garageName}
+    tip(garageName+' • Waypoint set')
+  }
+  $('map-garage').onclick=pinGarage
   $('map-bus-stops').onclick=()=>{panel.close();timetable(back)}
   if(local)$('map-rail-stations').onclick=()=>{panel.close();railGuide(back)}
   const canvas = $('city')
@@ -9494,7 +9522,6 @@ function cityMap(local = false, section = '', centered = false) {
     ...[...life.faults].map((o) => [o, 'Blackout • ' + o.name, 10]),
     ...markets.map((o) => [o, guide.has('puck')?'Puck League • ' + o.name:'?', 7]),
     ...post.drops.filter((o) => !data.mail.includes(o.i)).map((o) => [o, 'Kite mail • ' + o.title, 7]),
-    [den, 'Night Crew garage', 7],
     ...stores.map(shop=>[shop,shop.name+' • '+shop.brand.kind,5]),
     ...(!data.echo ? [[witness, 'Pip • Last backup', 7]] : []),
     ...clinics.sites.map(s=>[s,s.name+' • Street clinic',5]),
@@ -9508,6 +9535,11 @@ function cityMap(local = false, section = '', centered = false) {
     ...landmarks.map(s=>[s,s.name+' • '+s.task,local?4:6]),
   ]
   const locations = markers.map(([o]) => o)
+  function landmarkLabel(site) {
+    if(jade && site===landmarks[25])return 'Neon Pagoda • Lucky Eel Vault'
+    if(jade && site===landmarks[5])return 'The Crimson Spire • Meridian Exchange'
+    return site.name
+  }
   function inspect(e) {
     const x = (e.offsetX / canvas.clientWidth - 0.5) * span+(centerOn?.x||0),
       z = (e.offsetY / canvas.clientHeight - 0.5) * span+(centerOn?.z||0)
@@ -9517,8 +9549,12 @@ function cityMap(local = false, section = '', centered = false) {
       return Math.abs(marker.x-(centerOn?.x||0))<span/2 && Math.abs(marker.z-(centerOn?.z||0))<span/2 &&
         dist(marker,point)<4.5*span/canvas.width
     })
+    if(dist(garage,point)<4.5*span/canvas.width)
+      return {garageHit:true,label:garageName+' • Foundry Circle'}
     if(stopHit)return {busStop:stopHit,label:'Night bus • '+stopHit.site+' • '+busStatus(stopHit)}
     if(!local){
+      const campaign=jade&&nearest(jade.mapSites,point)
+      if(campaign&&dist(campaign,point)<4.5*span/canvas.width)return {target:campaign,label:campaign.name}
       const stop=nearest([...destinations,...fieldStops],point)
       if(stop && dist(stop,point)<18)return {stop,label:stop.name+' • '+tr(stop.site||'Relay outpost')}
       const region=regions.find(r=>Math.abs(x-r.x)<95&&Math.abs(z-r.z)<44)
@@ -9529,10 +9565,11 @@ function cityMap(local = false, section = '', centered = false) {
       return {point,label:district(point)+' • '+Math.round(dist(origin(),point))+' m'}
     }
     const nearby=nearest(landmarks,point)
-    if(dist(nearby,point)<2.5)return {target:nearby,label:nearby.name+' • '+nearby.task}
+    if(dist(nearby,point)<2.5)return {target:nearby,label:landmarkLabel(nearby)+' • '+nearby.task}
     const marker = nearest(locations, point)
     const hit = markers.find(([o, , radius]) => o === marker && dist(o, point) < radius)
-    if (hit) return { target: hit[1]==='?'?{x:hit[0].x,z:hit[0].z,name:'?'}:hit[0], label: hit[1] }
+    if (hit) return { target: hit[1]==='?'?{x:hit[0].x,z:hit[0].z,name:'?'}:hit[0],
+      label: landmarks.includes(hit[0])?landmarkLabel(hit[0])+' • '+hit[0].task:hit[1] }
     const venue = nearest(places, point)
     if (dist(venue, point) < 20) return { target: venue, label: venue.name + ' • ' + district(venue) }
     return { point, label: district(point) + ' • ' + Math.round(dist(origin(), point)) + ' m' }
@@ -9543,7 +9580,8 @@ function cityMap(local = false, section = '', centered = false) {
   }
   canvas.onmouseleave = () => ($('map-hint').textContent = tr(hint))
   canvas.onclick = (e) => {
-    const { stop, busStop, target, label, point } = inspect(e)
+    const { stop, busStop, target, label, point, garageHit } = inspect(e)
+    if(garageHit)return pinGarage()
     panel.close()
     if (busStop) return trackBusStop(busStop)
     if (stop) return destination(stop)

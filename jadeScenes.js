@@ -357,7 +357,7 @@ export function jadeFilm(){
 
 // Mount mission scenery above the existing walkable pads so traffic and the
 // street collision map can stay live during each encounter.
-export function setPieces(scene,sites,crew){
+export function setPieces(scene,sites,crew,launchPad){
   const anchors=[]
   function fixture(p){
     const g=new T.Group()
@@ -378,6 +378,15 @@ export function setPieces(scene,sites,crew){
   const bench=fixture(sites[1])
   const hologram=box(bench,0,2.25,0,.83,.83,.83,jade,true)
   hologram.material.wireframe=true
+  const launcher=fixture(launchPad)
+  box(launcher,0,.06,0,2.1,.12,2.1,iron)
+  box(launcher,0,2.25,0,.87,4.35,.86,0xc8c6b6)
+  box(launcher,0,4.57,0,.61,.41,.62,scarlet)
+  box(launcher,0,4.87,0,.32,.2,.34,steel)
+  for(const s of [-1,1]){
+    box(launcher,s*.58,.83,0,.3,1.4,.69,steel)
+    box(launcher,s*.87,.15,.86,.26,.12,.26,jade,true)
+  }
   const crane=fixture(crew.torq)
   box(crane,0,5.1,0,6,.47,.8,gold)
   const magnet=new T.Group()
@@ -424,7 +433,8 @@ export function setPieces(scene,sites,crew){
     dock.visible=step<=2
     gate.visible=step<2||progress('gate',1.25)<1
     gate.position.y=step<2?0:progress('gate',1.25)*2.8
-    bench.visible=step===3||step===4||step===16
+    bench.visible=step===3||step===4
+    launcher.visible=step===16
     hologram.rotation.set(.5,t,.6)
     crane.visible=step>=5&&step<=7
     magnet.position.y=step===7?4.08-1.63*progress('magnet',.65)**2:4.08+.1*Math.sin(t)

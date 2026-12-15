@@ -1,4 +1,5 @@
 import { tr } from './locale.js'
+import { optionHelp } from './tooltips.js'
 // Each icon stores 16 rows of 16 pixels, one hexadecimal mask per row.
 const sprites = {
   flame: '0000018001c001c007e00f300f181a181188118813c813c81bd80ff007e00000',
@@ -77,7 +78,8 @@ export function actionIcon(label) {
   return 'job'
 }
 
-export function describe(button, label, [name, hint, key]) {
+export function describe(button, label, [name, hint, key], context) {
+  button.setAttribute('data-tooltip', optionHelp(label,{...context,hint,key}))
   button.className = 'choice'
   button.innerHTML = icon(name) + '<span><span></span><small></small></span>' + (key ? '<kbd></kbd>' : '')
   button.querySelector('span span').textContent = tr(label)

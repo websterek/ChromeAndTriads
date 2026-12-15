@@ -18,7 +18,7 @@ Vex-9 was the Crimson Circuit’s enforcer in New Kowloon-7, a city of machines 
 * **E** operates the marked objective. **Space** locks a timed pulse. **X** strikes forward and **J** uses the active hand. After reclaiming the arm, empty that hand for the repeater. **F** boards or exits a vehicle. Vex needs a compatible host to drive even after rebuilding his chassis. The **Q** scanner shows which vehicle controls each robot can use.
 * **L** shows the next objective, memory log and recovered parts. **P → Trade market** opens the commodity exchange. Prices change with district, time, story events, outages and police activity. Use the local maintenance bay to store goods. **F1** opens the English or Polish Field Guide, with notes on services such as trading, coolant and transit as you discover them.
 * **F3** opens The Block. Under **Money & property**, find the loft or manage the nightclub and arcade. This menu is also available from **Tab**.
-* **M → Places & transit** lists bus stops and metro and Skyrail stations. Set a waypoint, then go there to board.
+* **M → Places & transit** lists bus stops and metro and Skyrail stations. Set a waypoint, then go there to board. The **Find garage** button marks the garage entrance just south of Foundry Circle. The map calls it **Tweak’s workshop** in Zero-Day Syndicate and **Night Crew garage** in Ghost Signal.
 
 ## Campaign routes
 
@@ -335,7 +335,7 @@ Use **Grid → Off-book work** to send a nearby Engineer to a junction. The work
 
 ## Reading the city
 
-The street camera uses the same fixed heading on foot and in vehicles. It looks ahead at speed, with less look-ahead in reverse. The view widens as you travel faster and eases back in when you slow down. Hold **Z** for the widest view. **Camera motion → Reduced** disables automatic widening and driving look-ahead. The Weaver’s climbing view follows the wall.
+The street camera keeps the same orthographic heading and tilt during normal driving. It slides farther in the direction of travel, with less look-ahead in reverse. The view widens as you travel faster and eases back in when you slow down. Hold **Z** for the widest view. **Camera motion → Reduced** disables automatic widening and driving look-ahead. The Weaver’s climbing view follows the wall.
 
 Hold **Z** outdoors to pull the camera back over the skyline. Leave Foundry Circle westbound for the port or head east past the metro and take the fork toward Juno Strip. The 4–6 m alleys have orange curb markers and no regular through traffic. Wider roads carry two-way traffic. Watch for bright red brake lights when drivers slow for crossings and queues. Drivers brake for you on foot, but leave enough room for them to stop. Look for double amber lines on the 12–16 m arterials. The [street plan](Kairo-Streets.png) shows where shortcuts join them. The [regional atlas](Kairo-Atlas.png) covers the original settlements. The [Outer reaches map](Kairo-Outer-Reaches.png) shows the extended network and underground links.
 

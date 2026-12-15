@@ -9,7 +9,7 @@ export const chapters=['Cold Start in the Slag Heaps','The Jade Piston’s Garag
 const regions=['Foundry Docks','Little Shenzhen','Rust Belt','Precinct 4','Pleasure District','Upper Spire']
 const chapterLocations=[
   'Berth Twelve • Ion Coast','Wrench-Monkey’s • Little Shenzhen','Jawbreaker Yard • Ember Flats',
-  'Evidence vault • Precinct 4','Neon Pagoda • Night Market','Meridian Exchange • Halo Ward',
+  'Evidence vault • Precinct 4','Neon Pagoda • Lucky Eel Vault','The Crimson Spire • Meridian Exchange',
 ]
 const steps=[
   [0,0,'Digger-Bot','Press Q near the yellow dock worker. Press Space when the pointer reaches each cyan band.'],
@@ -153,11 +153,12 @@ export function zeroDay(data,a){
     crew[id]=o
   }
   crew.kite=a.kite
+  const launchPad=spot(sites[1],5.4,1.15)
   const core=ghostDrive()
   const base=hero.g.children.slice()
   hero.g.add(core)
   const film=jadeFilm()
-  const scenery=setPieces(scene,sites,crew)
+  const scenery=setPieces(scene,sites,crew,launchPad)
   const site=()=>sites[current()[1]]
   const target=()=>crew[targets[d.step]]
   let getaway
@@ -168,6 +169,7 @@ export function zeroDay(data,a){
     if(d.step===20)return d.raid!=null?sites[d.raid]:null
     if((d.step===2&&usableGetaway())||boardingGetaway())return getaway
     if(d.step===3)return crew.tweak
+    if(d.step===16)return launchPad
     return target()||site()
   }
   const present=o=>o===a.host() || o===crew.kite || !!presence[o.jade]?.includes(d.step)
@@ -187,28 +189,39 @@ export function zeroDay(data,a){
     insert(n===6?'EPILOGUE  /  '+chapters[n]:'0'+(n+1)+'  /  '+chapters[n],lines,()=>{
       sceneId=null
       finish?.()
-    })
+    },index=>sceneLocation(shotName,index))
+  }
+  function sceneLocation(shot,index){
+    if(shot==='auction')return ['Wrench-Monkey’s','Little Shenzhen']
+    if(shot==='launch')return index===0 ? ['Launch pad','Wrench-Monkey’s'] :
+      index===1 ? ['In flight','Meridian Exchange'] : ['Approaching the Crimson Spire','Meridian Exchange']
+    switch(opening[index][2]){
+      case 'city': return ['Flashback','New Kowloon-7']
+      case 'identity': case 'warning': return ['Flashback','Wrench-Monkey’s']
+      case 'ambush': case 'sale': case 'salvage': return ['Flashback','Berth Twelve','Foundry Docks']
+      default: return a.inLoft()?['Wrench-Monkey’s Loft','Little Shenzhen']:['Memory replay','Wrench-Monkey’s Loft']
+    }
   }
   function live(...lines){
     arrived=true
     a.say(...lines)
   }
   const actionBeats={
-    gate:[1.28,'Dock checkpoint'],
-    magnet:[1.15,'Magnet crane'],
-    lockdown:[1.18,'Precinct lockdown'],
-    dice:[1.16,'Servo-Dice • Neon Pagoda'],
-    assembly:[1.75,'Chassis reassembly'],
-    breach:[1.14,'Crimson Spire landing court'],
-    emp:[1.1,'Detonator disconnected. Safe unlocked.'],
-    refit:[1.6,'Tactical head'],
+    gate:[1.28,'Dock checkpoint',['Berth Twelve','Foundry Docks']],
+    magnet:[1.15,'Magnet crane',['Jawbreaker Yard','Ember Flats']],
+    lockdown:[1.18,'Precinct lockdown',['Precinct 4','Evidence vault']],
+    dice:[1.16,'Servo-Dice • Neon Pagoda',['Neon Pagoda','Lucky Eel Vault']],
+    assembly:[1.75,'Chassis reassembly',['Neon Pagoda','Lucky Eel Vault']],
+    breach:[1.14,'Crimson Spire landing court',['Meridian Exchange']],
+    emp:[1.1,'Detonator disconnected. Safe unlocked.',['The Crimson Spire','Meridian Exchange']],
+    refit:[1.6,'Tactical head',['The Crimson Spire','Meridian Exchange']],
   }
   function event(kind,at,finish){
     const beat=actionBeats[kind]
     const current={kind,at,elapsed:0}
     cue=current
     if(!beat)return
-    const [duration,label]=beat
+    const [duration,label,location]=beat
     actionScene(label,duration,dt=>performCue(dt),()=>{
       if(cue!==current)return
       performCue(Math.max(0,duration-current.elapsed))
@@ -216,10 +229,10 @@ export function zeroDay(data,a){
       finish?.()
       if(cue===current)cue=null
       appearance()
-    })
+    },location)
   }
-  function appearance(){
-    scenery(d.step,a.time(),d.emp,cue,a.host())
+  function appearance(sceneAge=0){
+    scenery(d.step,a.time()+sceneAge,d.emp,cue,a.host())
     core.visible=d.step<20
     core.position.set(0,d.step<16?.71+Math.sin(a.time()*4)*.085:1.98,0)
     for(const c of base)c.visible=d.step>=16
@@ -345,8 +358,8 @@ export function zeroDay(data,a){
       ['TWEAK','The detonator needs power. Use E by the safe to fire an EMP from your reactor before you attack Kael.'],
     )
   }
-  function recoverVault(terminal=sites[3]){
-    if(d.step<9||d.step>11)return false
+  function recoverVault(terminal){
+    if(!terminal||d.step<9||d.step>11)return false
     go(12,'Hydraulic legs recovered.')
     a.heat(75)
     event('lockdown',terminal,()=>live(['METRO-SECURITY','Evidence removed without authorization. All units, seal the district.'],
@@ -359,7 +372,7 @@ export function zeroDay(data,a){
   function act(run){
     const interaction=d.step===3?crew.tweak:goal()??site()
     if(!a.available()||a.ride()||dist(a.host(),interaction)>4.5)return
-    if(target()||d.emp||cue?.kind==='assembly'||cue?.kind==='magnet'&&cue.elapsed<.65)return
+    if(target()||d.step===11||d.emp||cue?.kind==='assembly'||cue?.kind==='magnet'&&cue.elapsed<.65)return
     if(d.step===20&&d.raid==null)return
     if(!run)return d.raid!=null?'Claim district':d.step===2?(usableGetaway()?'Hotwire the delivery van':'Route to the workshop'):d.step===3?'Meet Tweak':
       d.step===17?'Broadcast the auction ledger':current()[2]
@@ -419,9 +432,6 @@ export function zeroDay(data,a){
       case 7:
         go(8,'Crimson right arm recovered.',3500)
         live(['TWEAK','I’ve connected your arm to the bodies you borrow. Next stop, Precinct 4. Take over Detective 404 so you can get past the desk.'])
-        break
-      case 11:
-        recoverVault()
         break
       case 14:
         timing('Servo-Dice • Neon Pagoda',['Nudge the first six','Nudge the second six'],()=>{
@@ -544,7 +554,12 @@ export function zeroDay(data,a){
     disabled.forEach((value,i)=>{
       const action=panel.actions[i]
       action.disabled=value
-      if(labels)action.setAttribute('aria-label',tr(labels[i%2])+' · '+tr(goods[Math.floor(i/2)]))
+      if(labels){
+        const label=labels[i%2]
+        action.setAttribute('aria-label',tr(label)+' · '+tr(goods[Math.floor(i/2)]))
+        if(value)action.setAttribute('data-tooltip-unavailable',tr(label==='Buy one'
+          ? 'Not enough Scrap' : label==='Take' ? 'None stored at this bay' : 'None in your cargo'))
+      }
     })
     if(focus!=null){
       const action=panel.actions[focus]
@@ -747,11 +762,24 @@ export function zeroDay(data,a){
       (d.step===1&&(exposed()||h.role==='Officer'))||(d.step===15&&ids.includes(unit())))return []
     return ids.filter(id=>!pinned(id)).map(id=>crew[id])
   }
-  return {objective,goal,act,recoverVault,enemies,eject:a.eject,linked,down,tick,status,journal,market,restore,exposed,heavy,appearance,crew,sites,
+  const mapSites=sites.map((site,index)=>({...site,name:[
+    'Berth Twelve • Foundry Docks','Wrench-Monkey’s • Little Shenzhen','Jawbreaker Yard • Ember Flats',
+    'Precinct 4','Neon Pagoda • Lucky Eel Vault','The Crimson Spire • Meridian Exchange',
+  ][index]}))
+  return {objective,goal,act,recoverVault,enemies,eject:a.eject,linked,down,tick,status,journal,market,restore,exposed,heavy,appearance,crew,sites,mapSites,
     present,render:(elapsed,index,...args)=>{
       if(sceneId)film(sceneId==='slag'?opening[index][2]:sceneId,elapsed,index,...args)
     },playing:()=>!!sceneId,
-    liveShot:index=>sceneId==='slag'&&opening[index][2]==='loft'&&a.inLoft(),
+    liveShot:index=>sceneId==='auction'||sceneId==='launch'&&index===0||sceneId==='slag'&&opening[index][2]==='loft'&&a.inLoft(),
+    poseLiveShot(index,elapsed,draw){
+      if(sceneId!=='auction')return draw()
+      const actor=crew.tweak.g
+      const {x,z}=a.host()
+      const arm=actor.children[4], angle=actor.rotation.y, pose=arm.rotation.x
+      actor.rotation.y=Math.atan2(crew.tweak.x-x,crew.tweak.z-z)
+      if(index!==1&&index!==3&&index!==6)arm.rotation.x=-.35-.4*Math.sin(Math.min(elapsed,2)*5)**2
+      try { return draw() } finally { actor.rotation.y=angle;arm.rotation.x=pose }
+    },
     replay:()=>play('slag',opening),target,chapter,
     allowed:o=>!o.defeated&&(o===target()||!!o.jade&&present(o)&&!['kael','torq','tweak'].includes(o.jade)&&
       (d.step>0||!opposition[1].includes(o.jade))&&

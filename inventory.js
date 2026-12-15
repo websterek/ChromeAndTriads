@@ -158,6 +158,9 @@ export function createInventory({ data, armory, menu, panel, heal, directory, hu
       const el = panel.actions[i]
       el.innerHTML = trHTML(content)
       el.setAttribute('aria-label', tr(label))
+      const item=gear(id)
+      if(item?.effect)el.setAttribute('data-tooltip',tr(item.name)+' • '+tr(item.effect))
+      else if(target!==null && label!=='Store')el.setAttribute('data-tooltip',tr('Select this slot to place or move an item here.'))
       if (id) {
         el.draggable = true
         el.ondragstart = (e) => {

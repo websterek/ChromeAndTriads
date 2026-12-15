@@ -330,12 +330,14 @@ function control(car, gas, steering, brake, slip = 0) {
   const road = !flying && !afloat
   const playerCar = car === driver && road && !car.bike && !spec.tracks
   let lock = .61 * spec.lock * load / (1 + pace * .043 + (pace * .037) ** 2)
-  // Give parking turns more lock while keeping highway input progressive.
-  if (playerCar) lock *= 1.04 / (1 + pace * .02)
-  else if (car === driver && car.bike && road) lock *= 1.05
+  // Add steering lock in corners and parking manoeuvres. Fade it out
+  // near highway speed so a short steering input cannot snap the hull around.
+  const lowSpeedLock = Math.max(0, 1 - pace / 19) ** 1.5
+  if (playerCar) lock *= (1.04 + .43 * lowSpeedLock) / (1 + pace * .02)
+  else if (car === driver && car.bike && road) lock *= 1.05 + .22 * lowSpeedLock
   if (car.pilotBoost) steering *= 1.14
   car.speed = speed
-  const response = spec.response * (steering ? playerCar ? .88 : 1 : 1.45)
+  const response = spec.response * (steering ? playerCar ? .88 + .21 * lowSpeedLock : 1 : 1.45)
   car.turn += (steering * lock - car.turn) * response
   if (car.hop) {
     b.setAngularVelocity(b.getAngularVelocity() * .87 + steering * .13)
@@ -348,7 +350,8 @@ function control(car, gas, steering, brake, slip = 0) {
   const drive = flying && car.thrust ? car.thrust : car.tuned ? 14 : spec.drive
   const speedScale = car === driver ? .94 : 1
   const boost = car.boosting ? 8 : 0
-  const top = ((car.top ?? (car.tuned ? 37 : 30)) + boost) * speedScale
+  const top = ((car.top ?? (car.tuned ? 37 : 30)) + boost) *
+    (car === driver && !afloat ? .87 : speedScale)
   let thrust = gas * (car.pontoons ? .74 : 1) * (car.pilotBoost ? 1.2 : 1) * drive * load * (1 - car.damage * 0.4)
   if (car === driver && car.boosting && gas > 0) thrust += 12
   const stopping = gas * speed < 0 && pace > .15
