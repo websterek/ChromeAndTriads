@@ -276,6 +276,27 @@ export function zeroDay(data,a){
     if(!d.step&&!quick)play('slag',opening)
     else tip(safeStart?'Take the lift to the garage • Exit to follow the gold marker':current()[3])
   }
+  function checkpoint(){
+    if(d.step===20 && d.raid==null)return null
+    const index=d.raid!=null&&d.step===20?d.raid:current()[1]
+    const point=d.step<3 || (d.step>=9 && d.step<=12) ? site() : d.step===3 ? crew.tweak : goal()||site()
+    return {point,label:chapterLocations[index],near:d.step!==0,resume:retry}
+  }
+  function retry(lost){
+    standDown()
+    heatTime=0
+    enteredAt=a.time()
+    arrived=false
+    cue=sceneId=null
+    if(lost?.jade && present(lost) && !d.defeated.includes(lost.jade) && lost.spawn){
+      a.placeActor(lost,lost.spawn.x,lost.spawn.z)
+      lost.defeated=false
+      lost.dazed=lost.linkOffline=0
+      lost.g.rotation.z=0
+    }
+    if(d.step===12)a.heat(75)
+    appearance()
+  }
   function linked(bot){
     heatTime=0
     if(d.ghost&&bot.role!=='Resident'){d.ghost=false;d.raid=null;save();tip('Ghost Mode failed • Retry from L')}
@@ -719,7 +740,11 @@ export function zeroDay(data,a){
     if(h!==hero&&!h.machine){
       if(a.fighting()&&!a.ride())heatTime+=dt
       if(heavy())a.drain(dt*7)
-      if(heatTime>=180&&a.available()&&!a.ride()){h.linkOffline=t+45;a.release();heatTime=0;tip('Servos burned out • Q a fresh host')}
+      if(heatTime>=180 && a.loseControl('Servos burned out • Q a fresh host',45)){
+        heatTime=0
+        standDown()
+        return
+      }
     }
     if(!a.available()){standDown();return}
     performCue(dt)
@@ -766,7 +791,7 @@ export function zeroDay(data,a){
     'Berth Twelve • Foundry Docks','Wrench-Monkey’s • Little Shenzhen','Jawbreaker Yard • Ember Flats',
     'Precinct 4','Neon Pagoda • Lucky Eel Vault','The Crimson Spire • Meridian Exchange',
   ][index]}))
-  return {objective,goal,act,recoverVault,enemies,eject:a.eject,linked,down,tick,status,journal,market,restore,exposed,heavy,appearance,crew,sites,mapSites,
+  return {objective,goal,act,recoverVault,enemies,eject:a.eject,linked,down,tick,status,journal,market,restore,checkpoint,retry,exposed,heavy,appearance,crew,sites,mapSites,
     present,render:(elapsed,index,...args)=>{
       if(sceneId)film(sceneId==='slag'?opening[index][2]:sceneId,elapsed,index,...args)
     },playing:()=>!!sceneId,

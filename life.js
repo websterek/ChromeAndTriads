@@ -689,7 +689,7 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
     document.getElementById('hud').append(b)
     return b
   })
-  function draw(p, camera, hidden) {
+  function draw(p, camera, hidden, indoors=false) {
     let used = 0
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const bubble=bubbles[i]
@@ -698,7 +698,7 @@ export function cityLife({ tip, tone, menu, crime, earn, save, data, energy, spe
         bubbles.splice(i, 1)
         continue
       }
-      if (hidden || used === 3 || !o.g.visible || dist(o, p) > 15) continue
+      if (hidden || used === 3 || !o.g.visible || !!o.indoor!==indoors || dist(o, p) > 15) continue
       const v = new T.Vector3(o.x, level(o)+3.35, o.z).project(camera)
       if (Math.abs(v.x) > 0.7 || Math.abs(v.y) > 0.65) continue
       const label = labels[used++]

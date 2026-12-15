@@ -276,7 +276,7 @@ export function interiorSecurity({scene,model,data,time,host,tip,crime,earn,save
       door(opening)
     }
     for(const o of active.actors){
-      if(o.inDoor||o===host()||!alive(o))continue
+      if(o.inDoor||o.linkRecovery||o===host()||!alive(o))continue
       if(o.dazed>t)continue
       o.g.rotation.z=0
       const intruder=active.police.has(o)?pursuitTarget:target

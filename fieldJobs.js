@@ -180,7 +180,7 @@ export function createFieldJobs(data,api){
       ['job',c[2],(completed.includes(c[0])?'✓  ':'')+'₡'+c[3]]
     ]),'crew')
   }
-  function start(contract){
+  function start(contract,retry=false){
     if(!api.available())return tip('Finish your current activity and clear any heat first')
     const [id,title,,pay]=contract
     const bot={grid:tower,glass:apartment,echo:kite,rail:entrance,lift:roller}[id]
@@ -190,6 +190,8 @@ export function createFieldJobs(data,api){
     root??=group(scene)
     run={contract,id,title,pay,bot,pin:{field:true,name:title},n:0,t:0,progress:0,hint:'Follow the gold marker',enemies:[]}
     const r=run
+    const entry=bot?.home??bot??bank
+    r.entry={x:entry.x,z:entry.z}
     if(id==='grid'){
       r.pads=[-1,1].map(s=>({x:r.bot.x+s*4,z:r.bot.z}))
       for(const p of r.pads)pad(root,p,.85,mint)
@@ -229,11 +231,11 @@ export function createFieldJobs(data,api){
     api.pin(r.pin)
     tick(0)
     const story=stories[id]
-    api.brief(title,r.pin,[
+    if(!retry)api.brief(title,r.pin,[
       [story.client,api.campaign()?story.jade:story.brief],
       [api.campaign()?'VEX-9':'VALE',story.reply],
     ])
-    tip(title+' • F4 to review or restart')
+    if(!retry)tip(title+' • F4 to review or restart')
   }
   function target(r,p,hint){
     r.target=p
@@ -503,7 +505,12 @@ export function createFieldJobs(data,api){
   }
   const crossing=()=>restored()||spanPlaced===3
   const supports=(x,z)=>crossing()&&onSpan(x,z)&&clear(x,z,.48,true)
-  return {open,stop,tick,action,hit,current:()=>run,supports,
+  function checkpoint(){
+    if(!run)return null
+    const {entry,contract,title}=run
+    return {point:entry,label:title,resume:()=>start(contract,true)}
+  }
+  return {open,stop,tick,action,hit,checkpoint,current:()=>run,supports,
     crossing:()=>crossing()?supports:null,
     pick(pick){if(run)for(const e of run.enemies)pick(e.g)}
   }

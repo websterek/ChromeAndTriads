@@ -199,7 +199,7 @@ function planCar(c, target, now, stars) {
     c.limit = Math.min(c.limit, Math.max(0, (d-10)*1.25))
 }
 
-export function enforcement({ fx, tone, impact, sound, kick }) {
+export function enforcement({ fx, tone, impact, sound, kick, visible }) {
   const mechs = [walker(0), walker(1)]
   const fleet = Array.from({ length: 8 }, (_, i) => {
     const c = vehicle(-700 - i * 8, 0, 'Patrol')
@@ -253,9 +253,13 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
   function disable(m) {
     m.active = m.g.visible = m.warning.visible = m.core.visible = false
     m.charge = 0
+    m.withdrawing = false
   }
   function reset() {
-    for (const m of mechs) disable(m)
+    for (const m of mechs) {
+      disable(m)
+      m.retry=0
+    }
     for (const c of [...active]) standDown(c)
     if(incidentUnit)standDown(incidentUnit)
     reportedUnit=null
@@ -406,15 +410,22 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
       if(c.officer && c.limit<.25)c.priority=false
     }
     for (const m of mechs) {
-      if (!ground || !ready(4+m.index,m.index ? 25 : 16)) {
-        disable(m)
+      const deployed = ready(4+m.index,m.index ? 25 : 16)
+      if (m.active && (!deployed || dist(m,p)>64 || m.withdrawing)) {
+        // Extract the walker in view instead of removing it at a star or range boundary.
+        if (!m.withdrawing) fx.spray(m,m.altitude+.4,amber,14)
+        m.withdrawing = true
+        m.charge = 0
+        m.warning.visible = m.core.visible = false
+        m.altitude += 11*dt
+        animate(m,dt,0,now)
+        if (m.altitude>=36 && !visible(m)) {
+          disable(m)
+          m.retry=now+14
+        }
         continue
       }
-      if (m.active && dist(m, p) > 64) {
-        disable(m)
-        m.retry = now + 14
-      }
-      if (!m.active && !(m.retry > now)) {
+      if (!m.active && ground && deployed && !(m.retry > now)) {
         m.retry = now + 1
         deploy(m, target, now)
       }
@@ -429,7 +440,7 @@ export function enforcement({ fx, tone, impact, sound, kick }) {
           sound('land',m)
           if (dist(m,p)<16) kick(.62 * (1-dist(m,p)/16))
         }
-      } else if ((holding && d<6.5) || m.dazed > now) {
+      } else if (!ground || (holding && d<6.5) || m.dazed > now) {
         m.charge = 0
       } else if (!holding && m.charge) {
         if (now >= m.charge) {

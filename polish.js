@@ -1,4 +1,9 @@
 export default {
+  "Link power depleted • Ghost-Drive ejected": "Brak energii łącza • Napęd Widmo odłączony",
+  "Control link offline • Ghost-Drive ejected": "Utracono sterowanie • Napęd Widmo odłączony",
+  "Mission checkpoint": "Punkt kontrolny misji",
+  "Retry from checkpoint": "Wznów od punktu kontrolnego",
+  "Checkpoint restored • Follow the gold marker": "Wznowiono od punktu kontrolnego • Kieruj się do złotego znacznika",
   "Missing Shipment": "Zaginiony transport",
   "Lotus dockhands are moving sealed Zero-Day Chips off the books.": "Dokerzy Lotosu przewożą zaplombowane układy Zero-Day poza ewidencją.",
   "Cold Iron": "Zimne żelazo",
@@ -1793,6 +1798,7 @@ export default {
   "Dock guard destroyed": "Strażnik w dokach zniszczony",
   "Both dock guards destroyed • Press E at the gate": "Obaj strażnicy zniszczeni • Naciśnij E przy bramie",
   "Get close, aim at a guard and press X. You can also take a guard’s body or slip through the drain as the Core.": "Podejdź, wyceluj w strażnika i naciśnij X. Możesz też przejąć jego ciało albo prześlizgnąć się odpływem w formie rdzenia.",
+  "Help! Somebody took control of me!": "Pomocy! Ktoś mnie przejął!",
   "What just happened?": "Co się właśnie stało?",
   "Police! Somebody took control of me!": "Policja! Ktoś mnie przejął!",
   "You! Get back here!": "Ty! Wracaj tu!",

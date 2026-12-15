@@ -819,7 +819,8 @@ process.argv.includes('--zero-day') ? `
  assert.equal(data.cash,purse-Math.floor(purse*.2))
  $('respawn').disabled=false
  respawn()
- assert(dist(hero,jade.sites[0])<1)
+ assert(dist(hero,jade.sites[0])<16 && clear(hero.x,hero.z,.48))
+ assert.equal($('respawn').textContent,'Retry from checkpoint')
  assert(!guide.has('exchange') && !guide.has('maintenance') && !guide.has('coolant'))
  jade.market()
  assert.equal(panel.className,'exchange')
@@ -955,6 +956,22 @@ process.argv.includes('--zero-day') ? `
  assert.equal(goal(),jade.goal())
  use();panel.actions[0].onclick();check(5)
  at(jade.sites[2]);link();check(6)
+ const brute=host
+ const beforeDrain={x:brute.x,z:brute.z}
+ const drainCash=data.cash, drainHull=shellHealth
+ energy=.1
+ update(.05)
+ assert(host===hero && !shutdown && health===100 && shellHealth===drainHull)
+ assert(energy===0 && data.cash===drainCash && data.jade.step===6 && brute.linkOffline>time)
+ assert(dist(hero,beforeDrain)<3 && $('message').textContent.includes('Link power depleted'))
+ time=brute.linkOffline+.1
+ at(brute);link(brute)
+ brute.linkOffline=time+2
+ update(.01)
+ assert(host===hero && !shutdown && data.cash===drainCash && data.jade.step===6)
+ assert($('message').textContent.includes('Control link offline'))
+ time=brute.linkOffline+.1
+ at(brute);link(brute)
  use();pulse()
  assert(film?.action && !jade.act(false),'wait for the crane magnet to land before reclaiming the arm')
  sceneFrame(.2)
@@ -971,6 +988,25 @@ process.argv.includes('--zero-day') ? `
  at(jade.crew.janitor);link(jade.crew.janitor);check(10)
  assert(drivingRestriction(van).includes('cannot drive vehicles'))
  at(jade.crew.vane);link(jade.crew.vane);check(11)
+ const vaultStep=data.jade.step
+ const vaultLog=data.jade.log.length
+ const oldHero=hero.g.position.clone()
+ hero.g.visible=false
+ hero.g.removeFromParent()
+ damageHull(100,'Police • Bolt',host)
+ breakLink()
+ assert(shutdown && $('loss-job').textContent.includes('Mission checkpoint'))
+ $('respawn').disabled=false
+ respawn()
+ draw(0,false)
+ assert(host===hero && !inside && !ride && hero.g.visible && hero.g.parent===scene)
+ assert(level(hero)===0 && hero.g.position.distanceTo(oldHero)>2 && clear(hero.x,hero.z,.48))
+ assert(dist(hero,precinct)<=20 && goal()===precinct && !heat)
+ assert(data.jade.step===vaultStep && data.jade.log.length===vaultLog,'retry preserves the current vault objective without awarding it twice')
+ at(precinct);action(true)
+ assert(inside===precinct)
+ at(jade.crew.vane);link(jade.crew.vane)
+ check(11)
  const securityKite=jade.crew.kite
  const patrolPosition={x:securityKite.x,z:securityKite.z}
  assert(jade.present(securityKite) && !jade.allowed(securityKite),'the Kite is already patrolling before the vault alarm')
@@ -983,9 +1019,13 @@ process.argv.includes('--zero-day') ? `
  assert(jade.goal()===securityKite && dist(securityKite,patrolPosition)<2.3)
  assert.deepEqual(machines.trio[2].home,publicKiteHome)
  assert(!film,'lockdown plays in the live mission space')
- place(host,room.position.x,4.7)
- action(true)
- assert(!inside)
+ damageHull(100,'Police • Bolt',host)
+ breakLink()
+ assert(shutdown)
+ $('respawn').disabled=false
+ respawn()
+ assert(host===hero && !inside && hero.g.visible && dist(hero,precinct)<=20)
+ assert(data.jade.step===12 && rating()===5,'lockdown retry keeps recovered legs and restarts the escape')
  link();check(13)
  jade.eject()
  at(jade.sites[4]);link();check(14)
@@ -1091,13 +1131,18 @@ process.argv.includes('--zero-day') ? `
  const stepBodies=seconds=>{
    for(let i=0;i<Math.round(seconds*20);i++){time+=.05;updateReleasedBodies(.05,player())}
  }
+ const originalCry=music.cry
+ let hostCries=0
+ music.cry=(...args)=>{hostCries++;originalCry(...args)}
  takeControls(resident)
- jade.eject()
+ window.handlers.keydown({code:'KeyR',preventDefault(){}})
  placeCore(-3,-184)
  stepBodies(1)
  assert(resident.fall && heat===0,'a released host is unconscious before reacting')
  stepBodies(2)
  assert(!resident.fall && releasedBodies.get(resident)?.phase==='flee' && heat>0,'a nearby officer picks up the resident’s call')
+ assert.equal(hostCries,1,'recovering from an ejection plays an audible panic cry')
+ music.cry=originalCry
  endBodyReaction(resident)
  heat=0
  witness.inDoor=true
@@ -1114,13 +1159,13 @@ process.argv.includes('--zero-day') ? `
  jade.eject()
  placeCore(-24,-184)
  stepBodies(3)
- assert(!releasedBodies.has(resident) && heat===0,'getting clear before the resident wakes avoids the report')
+ assert(releasedBodies.get(resident)?.phase==='flee' && heat===0,'the resident still flees but cannot report Vex after losing sight')
  takeControls(witness)
  const nextBody=robot(1,-184,'Resident')
  takeControls(nextBody)
  assert(witness.fall && host===nextBody,'switching directly also drops the former host')
  stepBodies(3)
- assert(releasedBodies.get(witness)?.phase==='attack' && heat>0,'the released officer retaliates after recovery')
+ assert(releasedBodies.get(witness)?.phase==='flee' && heat>0 && dist(witness,{x:5,z:-184})>.4,'the released officer cries for help and runs after recovery')
  const {roof,actor}=roofWorkers[0]
  place(nextBody,actor.x+2,actor.z)
  nextBody.upper=roof
@@ -1584,7 +1629,18 @@ process.argv.includes('--field') ? `
   assert.equal(grid.hp,4)
   assert(data.fieldJobs.includes('grid'))
   key('KeyR')
-  const glass=accept(1)
+  const failedGlass=accept(1)
+  damageHull(100,'Police • Bolt',hero)
+  showShutdown()
+  assert(shutdown.checkpoint?.label===failedGlass.title)
+  $('respawn').disabled=false
+  respawn()
+  const glass=fieldJobs.current()
+  assert(glass && glass!==failedGlass && glass.id==='glass' && !film)
+  assert(host===hero && hero.g.visible && clear(hero.x,hero.z,.48) && goal()===glass.pin)
+  place(hero,glass.bot.x,glass.bot.z+2)
+  action(true)
+  assert(host===glass.bot)
   keys.add('KeyE')
   for(const p of glass.windows){
     const dx=p.x-host.x,dy=p.altitude-host.altitude
@@ -3909,13 +3965,19 @@ assert(!a.charge&&!a.warning.visible)
 time+=6;call()
 for(let i=0;i<3;i++)assert(response.hit({x:a.x,z:a.z,y:1.5},time))
 assert(a.dazed>time&&!a.charge)
+const roofTarget={x:hero.x,z:hero.z,altitude:4}
+response.tick(.05,time,5,roofTarget,roofTarget,0)
+assert(a.active && a.g.visible && !a.withdrawing,'going above street level leaves the same ground mech in place')
+const beforeExtraction=a.altitude
 disguised=true;badgeUntil=time+3
 tick(5,.05)
-assert(!response.active.length&&!a.active&&!b.active&&!warden.g.visible)
+assert(!response.active.length&&!warden.g.visible)
+assert(a.active && a.g.visible && a.withdrawing && a.altitude>beforeExtraction && !a.charge,
+  'a standing mech extracts visibly after police lose tracking')
 disguised=false
 job={course:[{}]}
-time+=2;police(.03,hero)
-assert(!response.active.length&&!warden.g.visible&&!a.active)
+for(let i=0;i<200 && (a.active||b.active);i++){time+=.05;police(.05,hero)}
+assert(!response.active.length&&!warden.g.visible&&!a.active&&!b.active,'mechs retire after clearing the view')
 job=null
 time+=3
 tick(5,4.1)
@@ -3956,6 +4018,22 @@ for(let i=0;i<80;i++){
   police(.05,hero)
 }
 assert(heat>0 && response.active.length===1,'ordinary report survives mobilization')
+const watchedHeat=heat
+const sentryPosition={x:sentry.x,z:sentry.z,heading:sentry.g.rotation.y}
+place(sentry,hero.x,hero.z+4)
+sentry.g.rotation.y=0
+incident.age=40
+for(let i=0;i<60;i++){time+=.05;police(.05,hero)}
+assert.equal(heat,watchedHeat,'an officer with line of sight stops wanted decay even after the report expires')
+place(sentry,sentryPosition.x,sentryPosition.z)
+sentry.g.rotation.y=sentryPosition.heading
+const seenFrom={x:hero.x,z:hero.z}
+place(hero,0,320)
+time+=.05;police(.05,hero)
+assert.equal(heat,watchedHeat,'briefly breaking sight does not drop stars')
+time+=2.1;police(.05,hero)
+assert(heat<watchedHeat,'heat decays after escaping police sight')
+place(hero,seenFrom.x,seenFrom.z)
 const dispatched=response.active[0]
 fights.start(hero,time)
 const enemies=[...fights.gang]
@@ -4020,6 +4098,28 @@ assert(!response.active.length,'local police take a moment to react')
 time+=.95
 police(.05,player())
 assert(response.active.includes(cruiser) && response.onSignal.includes(cruiser),'the struck patrol begins pursuit from its actual position')
+ride=null
+boarding=null
+heat=0
+search=null
+response.reset()
+const testCar=vehicle(1,-184,'Apex',0)
+attachBody(testCar)
+place(hero,1,-182)
+place(sentry,1,-179)
+sentry.g.rotation.y=0
+assert(witnessed(testCar,true))
+drive()
+assert(ride===testCar && rating()>=1,'a visible theft immediately adds a star')
+boarding=null
+ride=null
+heat=0
+search=null
+testCar.taken=false
+sentry.g.rotation.y=Math.PI
+assert(!witnessed(testCar,true),'the officer is looking away')
+drive()
+assert(ride===testCar && heat===0,'boarding the same car unseen does not raise an alert')
 console.log('Patrol traffic, pursuit, Warden, carrier, mech charges, jump, jam, disguise, race, stand-down and direct assaults OK')
 }
 `
@@ -4078,7 +4178,7 @@ ride=talon
 damageHull(100,'Vehicle collision')
 showShutdown()
 assert.equal($('loss-cause').textContent,'Zderzenie pojazdów')
-assert.equal($('loss-job').textContent,'')
+assert($('loss-job').textContent.includes('Punkt kontrolny misji'))
 assert.equal($('shutdown').className,'steady')
 assert(shutdown.vehicle&&shutdown.target===talon&&fx.clouds.some(c=>c.visible))
 for(let i=0;i<18;i++)frame(previous+50)

@@ -530,12 +530,12 @@ function startZeroDay(quick){
     tip('Ghost-Drive ejected • Q for a new frame')
   }
   jade=zeroDay(data,{
-    hero,menu,panel,save,tip,fx,placeCore,insert,actionScene,open:lineOpen,kite:machines.policeKite,
+    hero,menu,panel,save,tip,fx,placeCore,placeActor:place,insert,actionScene,open:lineOpen,kite:machines.policeKite,
     say:(...lines)=>radio.play(null,...lines),
     discover:id=>guide.discover(id),
     impact(power){motion.kick(power);music.contact('clang',power)},
     sites:[landmarks[12],den,landmarks[11],precinct,landmarks[25],landmarks[5]],
-    host:()=>host,time:()=>time,player,ride:()=>ride,release:()=>eject(false),
+    host:()=>host,time:()=>time,player,ride:()=>ride,release:()=>eject(false),loseControl,
     available:()=>!inside&&!job&&!pin&&!sideStories?.tracked()&&!relayMission.tracked()&&!surveying()&&!following()&&!tracing()&&!cupSession&&!railTrip&&!sprint&&!match&&!street.active(),
     route:trackCampaign,
     focus(){snapFocus(hero.x,0,hero.z)},
@@ -544,7 +544,6 @@ function startZeroDay(quick){
     wanted:()=>heat>0,heat(v){heat=v;if(v)disguised=false},rig:dockGetaway,
     hull:()=>shellHealth,energy:()=>energy,drain:amount=>{
       energy=Math.max(0,energy-amount)
-      if(!energy && shellHealth>0)damageHull(shellHealth,'Firewall overload')
     },
     fighting:()=>time-attackTime<5||time-(lastHit?.at??-10)<5||heat>0,
     pin:o=>pin=o,jobs:phone.dispatch,eject,
@@ -1014,7 +1013,7 @@ function roomVault(run){
   }
   return 'Recover your hydraulic legs'
 }
-function releaseInterior(){
+function releaseInterior(react=true){
   const previous=host
   if(previous===hero)return
   if(previous.indoor){
@@ -1032,8 +1031,7 @@ function releaseInterior(){
     host=hero
     exit(inside,true)
   }
-  previous.dazed=time+3
-  previous.linkOffline=time+3
+  leaveBorrowedBody(previous,react)
   disguised=false
   snapFocus(host.x,level(host),host.z)
   tip(jade?'Ghost-Drive ejected • Q for a new frame':'Link released • Returned to Vale')
@@ -2179,9 +2177,17 @@ function caption() {
   film.elapsed = 0
   music.speak(who,tr(line),'scene')
 }
+function dismissCinema() {
+  music.silenceVoice('scene')
+  film = null
+  $('cinema').hidden = true
+  cinemaLocation()
+  $('cinema').setAttribute('data-briefing','false')
+  $('cinema').setAttribute('data-action','false')
+  $('cinema-help').textContent=tr('CLICK OR SPACE TO CONTINUE　 /　 ESC TO SKIP')
+}
 function sceneStep(skip = false) {
   if (!film.action && !skip && ++film.index < film.lines.length) return caption()
-  music.silenceVoice('scene')
   // A skip may have happened before the last speaker ever reached the screen.
   if (film.options?.length && !(skip && film.title.startsWith('00  /'))) {
     film.index = film.lines.length - 1
@@ -2189,13 +2195,8 @@ function sceneStep(skip = false) {
     sceneFrame(0)
   }
   const { title, lines, options, finish } = film
-  film = null
+  dismissCinema()
   $('hud').hidden = false
-  $('cinema').hidden = true
-  cinemaLocation()
-  $('cinema').setAttribute('data-briefing','false')
-  $('cinema').setAttribute('data-action','false')
-  $('cinema-help').textContent=tr('CLICK OR SPACE TO CONTINUE　 /　 ESC TO SKIP')
   if (finish) return finish()
   room.children.at(-1).rotation.y = Math.PI
   room.children.at(-1).children[3].rotation.x = 0
@@ -4189,11 +4190,11 @@ function checkSearch(p) {
     tip('Flagged chassis recognized • Switch vehicles')
   }
 }
-function crime(amount, message='Police alerted • Break contact to lose your tail') {
+function crime(amount, message='Police alerted • Break contact to lose your tail', minimum=0) {
   boosted = null
   if (ride) flagCar(ride)
   disguised = false
-  heat = Math.min(75, heat + amount*(jade&&data.jade.mod==='vane'?.65:1))
+  heat = Math.min(75, heat + Math.max(minimum,amount*(jade&&data.jade.mod==='vane'?.65:1)))
   flash('#ff2255')
   tone(160)
   tip(message)
@@ -4575,33 +4576,35 @@ function resetWindow() {
   css.setProperty('--start', (scan.center - scan.half) * 100 + '%')
   css.setProperty('--end', (scan.center + scan.half) * 100 + '%')
 }
+function officerAvailable(o) {
+  return o.role==='Officer' && o.g && o!==host && !o.inDoor && !o.indoor &&
+    storyPresent(o) && (!o.cop || o.active || o.returning) &&
+    !o.fall && !o.defeated && !o.linkRecovery && !(o.dazed>time)
+}
+function policeSight(o,p,range,relativeHeight=0,heading=null) {
+  const d=dist(o,p)
+  return d<range && Math.abs(level(o)-level(p)-relativeHeight)<2.5 &&
+    (heading===null || -(p.x-o.x)*Math.sin(heading)-(p.z-o.z)*Math.cos(heading)>d*.26) &&
+    lineOpen(o,p,.15)
+}
+function patrolCanSee(c,p,range,relativeHeight=0,facing=false) {
+  return c!==ride && c.type==='Patrol' && !c.taken && !c.officer &&
+    !c.burning && c.damage<.88 && !(c.jammed>time) && c.step && c.rigid.isActive() &&
+    policeSight(c,p,range,relativeHeight,facing?c.angle:null)
+}
 function witnessed(p, facing = false) {
   if (outageAt(p)) return false
   const range = has('Blind spot') ? 4 : facing ? 14 : 9
-  return bots.some(
-    (o) =>
-      o !== host &&
-      o !== p &&
-      o.role === 'Officer' &&
-      !o.inDoor &&
-      storyPresent(o) &&
-      (!o.cop || o.active) &&
-      !o.fall &&
-      !o.defeated &&
-      !(o.dazed > time) &&
-      (!facing || (o.g && (p.x-o.x)*-Math.sin(o.g.rotation.y)+(p.z-o.z)*-Math.cos(o.g.rotation.y)>dist(o,p)*.26)) &&
-      dist(o, p) < range &&
-      Math.abs(level(o) - level(p)) < 2 &&
-      lineOpen(o, p, 0.15),
-  )
+  return bots.some(o=>o!==p && officerAvailable(o) && policeSight(o,p,range,0,facing?o.g.rotation.y:null)) ||
+    cars.some(c=>patrolCanSee(c,p,range,0,facing))
 }
 function reportedLink(bot) {
   if (survey.medic(bot)) return { label: 'CONSENT • CLEAR', heat: 0 }
   if (bot === courier && data.chapter >= 1 && data.chapter <= 2) return { label: 'CONSENT • CLEAR', heat: 0 }
   if (bot.machine) return { label: 'SERVICE LINK • CLEAR', heat: 0 }
   if (data.ledger === 'safe') return { label: 'PROTECTED • CLEAR', heat: 0 }
-  if (!witnessed(bot,!!jade)) return { label: 'UNSEEN • CLEAR', heat: 0 }
-  return { label: 'WATCHED • 1 STAR', heat: jade?18:12 }
+  if (!witnessed(bot,true)) return { label: 'UNSEEN • CLEAR', heat: 0 }
+  return { label: 'WATCHED • 1 STAR', heat: 15 }
 }
 function failLink() {
   const target=scan.targets[scan.index]
@@ -4627,7 +4630,7 @@ function strikeLock() {
       fx.burst(bot,level(bot)+1.8,0x55ffde)
       const report=reportedLink(bot)
       if(report.heat){
-        crime(report.heat)
+        crime(report.heat,undefined,15)
         possessionAlarmUntil=time+5
         music.contact('short',.75)
       }
@@ -4635,7 +4638,7 @@ function strikeLock() {
     else if (bot.role === 'Officer') crime(45)
     else if (!bot.network) {
       const report = reportedLink(bot)
-      if (report.heat) crime(report.heat)
+      if (report.heat) crime(report.heat,undefined,15)
     }
     $('message').textContent = ''
   }
@@ -4747,7 +4750,7 @@ function takeControls(bot,consoleAccess=false) {
     if(inside && roomSystems.state()){
       if(previous!==hero){
         if(previous.indoor)previous.hull=previousHull
-        previous.dazed=previous.linkOffline=time+3
+        leaveBorrowedBody(previous,!consoleAccess)
       }
     }else leaveBorrowedBody(previous,!consoleAccess)
   }
@@ -4882,6 +4885,10 @@ function drive() {
   if (c.derbyEntry) return tip('Derby crew vehicle • Bring your own car')
   if (c.burning) return tip('Suppress fire')
   if (c.exploded && c.damage>=.9) return tip('Wrecked vehicle • Repair it before boarding')
+  const stolen = !c.taken && !pool.owns(c)
+  const reported = stolen && !(disguised && c.type==='Patrol') && (
+    (c.type==='Patrol' && c.step && !c.visit?.person && !c.officer) || witnessed(c,true)
+  )
   vertical.reset(host)
   if(c.step&&!c.visit?.person){
     motorists.evacuate(c,host)
@@ -4897,10 +4904,7 @@ function drive() {
   if (c.tool) tip(c.help)
   ride.step = 0
   if (c === search?.car && !disguised) crime(15)
-  else if (!ride.taken && host.role !== 'Engineer' && !(disguised && ride.type === 'Patrol')) {
-    if (ride.type === 'Patrol') crime(30)
-    else if (witnessed(ride)) crime(12)
-  }
+  else if (reported) crime(c.type==='Patrol'?30:15,undefined,15)
   ride.taken = true
 }
 const caches = [...zones, ...fieldStops].map(({ x, z }) => {
@@ -6090,7 +6094,7 @@ const fights = streetFights({
     flash('#ff2855')
   },
 })
-let nextSiren = 0, sirenCar=null, stopSiren=null, incident=null
+let nextSiren = 0, sirenCar=null, stopSiren=null, incident=null, policeSeenUntil=0
 function silencePolice(){
   stopSiren?.()
   stopSiren=sirenCar=null
@@ -6180,7 +6184,7 @@ function policeStatus(){
 }
 
 function police(dt, controlled) {
-  if(!heat)directReportUntil=0
+  if(!heat)directReportUntil=policeSeenUntil=0
   const remote = !jade && host !== hero
   const door = inside ? streetExit(inside) : null
   const holding = !!door && (!remote || originalInside)
@@ -6225,18 +6229,13 @@ function police(dt, controlled) {
     disguised = false
     tip('Stolen badge expired • Police tracking resumed')
   }
-  let closest = Infinity
-  if (!fooled) for (const c of response.active) {
-    if (!(c.jammed > time) && lineOpen(c, p, .15)) closest = Math.min(closest, dist(c, p))
-  }
   for(const cop of assaultedOfficers){
     if(!heat || time>=directReportUntil || cop.defeated || cop===host){
       assaultedOfficers.delete(cop)
       if(!cop.cop)fights.cancel(cop)
       continue
     }
-    if(cop.cop || cop.fall || cop.aid || cop.dazed>time || cop.inDoor || !cop.g || !stars)continue
-    if(!fooled && lineOpen(cop,p,.15))closest=Math.min(closest,dist(cop,p))
+    if(cop.cop || cop.fall || cop.linkRecovery || cop.aid || cop.dazed>time || cop.inDoor || !cop.g || !stars)continue
     if(holding){guardExit(cop,target,dt,3.8);continue}
     if(dist(cop,target)<visibility && fights.engage(cop,target,context))continue
     const next=chasePoint(cop,target,time), x=cop.x, z=cop.z
@@ -6285,7 +6284,6 @@ function police(dt, controlled) {
       return
     }
     cop.breachAt=null
-    if (!fooled && lineOpen(cop,p,.15)) closest=Math.min(closest,dist(cop,p))
     if (i === 1 && warning.visible) {
       fights.cancel(cop)
       cop.g.rotation.y = Math.atan2(cop.x-target.x,cop.z-target.z)
@@ -6331,26 +6329,22 @@ function police(dt, controlled) {
     incident.age+=dt
     incident.stars=stars
   }
-  if(closest>visibility)closest=Infinity
-  const responding=incident && dist(p,incident)<38 && incident.age<28
-  if (!disguised && !holding)
-    heat = Math.max(
-      0,
-      heat -
-        dt *
-          (data.ending === 'Free voices' ? 1.5 : 1) *
-          (closest < 8
-            ? 0.35
-            : offline
-              ? 4.5
-              : responding ? .42
-              : closest === Infinity
-                ? 3
-                : host.role === 'Scout'
-                  ? 2.4
-                  : 1.55) *
-          (has('Cold trail') ? 1.35 : 1)*(data.block.socket==='Veil'?1.25:1),
-    )
+  // Responders search the last report. Keep heat frozen through short
+  // occlusions and whenever any unit has the suspect in view.
+  if(heat && !holding && !disguised){
+    const range=Math.min(visibility,30)
+    const seen=bots.some(o=>officerAvailable(o) && policeSight(o,p,range,bodyJump,
+      stars && (o.active || assaultedOfficers.has(o)) ? null : o.g.rotation.y)) ||
+      cars.some(c=>patrolCanSee(c,p,range,bodyJump,!c.responding)) ||
+      response.mechs.some(m=>m.active && !m.withdrawing && !(m.dazed>time) && policeSight(m,p,range,bodyJump)) ||
+      (warden.g.visible && dist(warden.g.position,p)<24 &&
+        warden.g.position.y<level(p)+bodyJump+8 && lineOpen(warden.g.position,p,.2,true))
+    if(seen)policeSeenUntil=time+2
+    const responding=incident && dist(p,incident)<38 && incident.age<28
+    if(!safe && time>=policeSeenUntil && !responding)
+      heat=Math.max(0,heat-dt*(offline?4.5:3)*(data.ending==='Free voices'?1.5:1)*
+        (has('Cold trail')?1.35:1)*(data.block.socket==='Veil'?1.25:1))
+  }
   if (time-recoilAt<.32 && !ride && !boarding && !host.fall && !host.machine)
     flinch(host,(time-recoilAt)/.32,recoilSide)
 }
@@ -6515,14 +6509,14 @@ function damageHull(amount, cause, victim=host, source=null) {
   }
   health -= amount
 }
-function breakLink(voluntary=false,react=true) {
+function breakLink(voluntary=false,react=true,forcedVehicle=null) {
   if(mergedBody() && shellHealth<=0){
     if(inside&&host.indoor)roomSystems.wound(host,host.hull)
     return showShutdown()
   }
-  if(inside && roomSystems.state() && host!==hero)return releaseInterior()
+  if(inside && roomSystems.state() && host!==hero)return releaseInterior(react)
   const lost=host
-  const falling=harness.unload(lost)
+  let falling=harness.unload(lost)
   slide=null
   if (inside) exit()
   if (boarding) boardFrame(1)
@@ -6539,7 +6533,16 @@ function breakLink(voluntary=false,react=true) {
   lost.g.position.y=level(lost)
   fx.burst(lost,level(lost)+1,0xff8448)
   host=hero
-  if(jade&&!falling&&((voluntary&&level(lost)>0)||clear(lost.x,lost.z,.32))){
+  if(forcedVehicle && !falling){
+    const side=forcedVehicle.rigid.getWorldPoint({x:2.7,y:0})
+    const height=level(forcedVehicle)
+    const point=height>.2?{x:side.x,z:side.y}:recoverySpot({x:side.x,z:side.y},false)
+    placeCore(point.x,point.z)
+    if(height>.2){
+      const velocity=forcedVehicle.rigid.getLinearVelocity()
+      falling={height,vy:0,drift:{x:velocity.x,y:velocity.y}}
+    }
+  }else if(jade&&!falling&&((voluntary&&level(lost)>0)||clear(lost.x,lost.z,.32))){
     placeCore(lost.x,lost.z)
     if(voluntary){
       hero.upper=lost.upper
@@ -6558,13 +6561,53 @@ function breakLink(voluntary=false,react=true) {
   tip(jade?'Shell lost • Q a fresh host':'Shell lost • Returned to Vale')
   tone(160)
 }
+function loseControl(message, cooldown=8) {
+  if(host===hero || health<=0 || shellHealth<=0)return false
+  host.linkOffline=Math.max(host.linkOffline||0,time+cooldown)
+  if(ride && !boarding)drive()
+  breakLink(true,true,ride)
+  tip(message)
+  return true
+}
+function checkControlPower(){
+  if(!jade || host===hero)return false
+  if(energy<=0)return loseControl('Link power depleted • Ghost-Drive ejected')
+  if(host.linkOffline>time || (host.turret && outageAt(host)))
+    return loseControl('Control link offline • Ghost-Drive ejected')
+  return false
+}
+function missionRecovery(){
+  if(job || cupSession || sprint || factions.current())return null
+  const field=fieldJobs.checkpoint()
+  if(field)return field
+  const side=sideStories?.tracked()
+  if(side?.target)return {point:side.target,label:side.chapter}
+  if(relayMission.tracked() || surveying() || following() || tracing() || pin?.field)return null
+  if(jade)return jade.checkpoint()
+  const chapter=story[data.chapter]
+  return chapter?{point:chapter[0],label:chapter[1]}:null
+}
+function recoverySpot(anchor, nearObjective){
+  const valid=(x,z)=>clear(x,z,.55) && !sea(x,z) && !submerged(x,z) &&
+    !footContact(streetWorld,localWalkers({x,z},4),hero,x,z,0)
+  if(!nearObjective && valid(anchor.x,anchor.z))return anchor
+  for(const radius of [7,10,14,20,3]){
+    for(let i=0;i<16;i++){
+      const angle=Math.PI*i/8
+      const x=anchor.x+radius*Math.cos(angle), z=anchor.z+radius*Math.sin(angle)
+      if(valid(x,z) && (radius>=14 || lineOpen({x,z},anchor,.18)))return {x,z}
+    }
+  }
+  return valid(anchor.x,anchor.z)?anchor:{x:-1,z:11}
+}
 function showShutdown(onlineLoss=false) {
+  if (shutdown) return
+  const checkpoint=onlineLoss?null:missionRecovery()
   fieldJobs.stop()
   factions.finish()
   stopDerby()
-  if (shutdown) return
   silencePolice()
-  const fee = onlineLoss?0:jade?Math.floor(data.cash*.2):Math.min(200, data.cash)
+  const fee = onlineLoss||cupSession?0:jade?Math.floor(data.cash*.2):Math.min(200, data.cash)
   const merged=mergedBody()
   const vehicle=!!ride&&(host===hero||merged)
   const target=vehicle?ride:merged?host:hero
@@ -6580,7 +6623,7 @@ function showShutdown(onlineLoss=false) {
   }
   motion.kick(1,0,-1)
   blockLife.cancel()
-  shutdown=collapse(scene,target,vehicle,jade?.exposed(),hit,steady)
+  shutdown=Object.assign(collapse(scene,target,vehicle,jade?.exposed(),hit,steady),{checkpoint})
   if(host!==hero)snapFocus(target.x,level(target),target.z)
   health = 0
   keys.clear()
@@ -6614,18 +6657,35 @@ function showShutdown(onlineLoss=false) {
       : 'Lost '+fee+' Scrap • Carried trade goods lost'
     $('respawn').textContent=tr('Repair Shrine')+' • '+tr(jade.shrine().name)
   }
+  if(checkpoint){
+    $('loss-job').textContent=tr('Mission checkpoint')+'  /  '+tr(checkpoint.label)
+    $('respawn').textContent=tr('Retry from checkpoint')
+  }
   $('respawn').disabled = true
   $('shutdown').className = steady ? 'steady' : 'impact'
   $('shutdown').hidden = false
   $('shutdown').focus?.()
   music.play([3, 2, 1])
   data.cash -= fee
-  if(jade&&!onlineLoss)data.jade.stock.fill(0)
+  if(jade&&!onlineLoss&&!cupSession)data.jade.stock.fill(0)
   save()
 }
 function respawn() {
   if (!shutdown || $('respawn').disabled) return
+  const {checkpoint}=shutdown
+  const lost=host
   shutdown.restore()
+  if(cupSession){
+    shutdown=lastHit=lethalHit=null
+    fatalHit=''
+    recentDamage.length=0
+    $('shutdown').hidden=true
+    leaveCup()
+    $('hud').hidden=boot
+    return
+  }
+  cancelScan()
+  if(film)dismissCinema()
   resetFall(host)
   resetFall(hero)
   lethalHit=null
@@ -6633,7 +6693,7 @@ function respawn() {
   halfHeight=streetHalfHeight
   host.g.rotation.z=0
   slide=null
-  shutdown = lastHit = null
+  lastHit = null
   floodedChassis = null
   bodySafeUntil=0
   fatalHit = ''
@@ -6643,6 +6703,9 @@ function respawn() {
   for(const actor of releasedBodies.keys())endBodyReaction(actor,true)
   response.reset()
   incident=null
+  policeSeenUntil=directReportUntil=0
+  assaultedOfficers.clear()
+  search=null
   for(const cop of patrols){
     if(cop.motion){
       cop.motion.car.g.remove(cop.motion.door)
@@ -6663,6 +6726,11 @@ function respawn() {
   stun = 0
   recoilAt = -1
   if (inside) exit()
+  if(railTrip){
+    railTrip.line.aboard=false
+    railTrip.from.lift.position.y=railTrip.to.lift.position.y=.04
+    railTrip=null
+  }
   if (ride?.tool) {
     yard.release(ride, true)
     ride.hop = ride.altitude = 0
@@ -6695,23 +6763,38 @@ function respawn() {
   releaseCab()
   harness.unload(host)
   vertical.reset(host)
+  lost.passenger=false
   host = hero
-  vertical.reset(hero)
-  hero.deck = undefined
   const shrine=jade?.shrine()
-  place(hero, shrine?.x??-1, shrine?.z??11)
+  const anchor=checkpoint?.point||shrine
+  const spot=anchor?recoverySpot(anchor,!!checkpoint && checkpoint.near!==false):{x:-1,z:11}
+  placeCore(spot.x,spot.z)
+  hero.supportY=0
+  hero.wall=hero.perch=null
+  hero.inDoor=hero.passenger=false
+  hero.g.visible=true
+  if(hero.g.parent!==scene)scene.add(hero.g)
+  hero.g.rotation.set(0,anchor?Math.atan2(spot.x-anchor.x,spot.z-anchor.z):0,0)
+  fights.finish()
+  fights.clearShots()
+  crownBattle=false
+  linkCamera=liftCamera=null
+  scopeOffset.set(0,0)
+  switchUntil=0
   health = 100
   shellHealth = 65
   if(jade)energy=100
   heat = 0
   job = null
   hero.fall = hero.altitude = hero.bridgeHeight = 0
-  hero.g.rotation.z = 0
+  if(checkpoint && pin && !pin.field)pin=null
+  shutdown=null
   snapFocus(hero.x, 0, hero.z)
   $('hud').hidden = false
   flash('#51faff')
   tone(660)
-  tip(jade?'Repair Shrine • Ghost-Drive restored':'Hull restored • Back at Night Crew')
+  tip(checkpoint?'Checkpoint restored • Follow the gold marker':jade?'Repair Shrine • Ghost-Drive restored':'Hull restored • Back at Night Crew')
+  checkpoint?.resume?.(lost)
 }
 $('respawn').onclick = respawn
 const baseYaw = T.MathUtils.degToRad(23)
@@ -7008,6 +7091,7 @@ for(const [role,x,z,color] of specialistPosts){
 }
 const response = enforcement({
   fx, tone, kick: motion.kick,
+  visible:(m)=>gameplayView.contains(m.x,m.altitude+2,m.z,5),
   sound(kind,o){music.contact(kind,nearVolume(o,38),stereoPan(o))},
   impact(mech) {
     if (host===hero ? stun > 0 || time < dashUntil || boarding : time<bodySafeUntil) return
@@ -7563,7 +7647,20 @@ function flee(o, dt) {
   const startled = o.flinchUntil > time
   const speed = startled ? 2 : 5.2 + (o.serial % 5 || 0) * 0.28
   const a = Math.atan2(o.x - o.fleeX, o.z - o.fleeZ) + 0.25 * Math.sin(o.phase)
-  life.advanceWalker(o, Math.sin(a), Math.cos(a), speed, dt)
+  if(o.indoor || o.upper || o.deck!==undefined){
+    const {x,z}=o
+    for(const angle of [a,a+Math.PI/2,a-Math.PI/2]){
+      const dx=Math.sin(angle)*speed*dt, dz=Math.cos(angle)*speed*dt
+      if(o.indoor)roomSystems.walk(o,dx,dz)
+      else if(o.upper?.h){
+        if(Math.abs(level(o)-o.upper.h)>.1 || !vertical.onRoof(o.upper,x+dx,z+dz))continue
+        place(o,x+dx,z+dz)
+        o.g.position.y=level(o)
+      }else if(!o.upper)move(o,dx,dz)
+      if(dist(o,{x,z})>.01)break
+    }
+    walkStride(o,x,z,dt)
+  }else life.advanceWalker(o, Math.sin(a), Math.cos(a), speed, dt)
   if (startled) {
     o.g.children[0].rotation.x = -0.48
     o.g.children[2].rotation.z = -2.3
@@ -7583,18 +7680,13 @@ function leaveBorrowedBody(actor,react=true){
   actor.toss.vy=0
   actor.linkRecovery=true
   const consent=survey.medic(actor)||(actor===courier&&data.chapter>=1&&data.chapter<=2)
-  const rival=!actor.practice&&!!(actor.gang||actor.recruited)
-  releasedBodies.set(actor,{phase:'down',react:react&&!consent,rival,ready:time+duration+.55})
+  releasedBodies.set(actor,{phase:'down',react:react&&!consent,ready:time+duration+.35})
   if(actor.recruited)actor.gang=false
 }
 function endBodyReaction(actor,restorePose=false){
   const state=releasedBodies.get(actor)
   if(!state)return
   if(restorePose && state.phase==='down' && actor.g && actor.toss)resetFall(actor)
-  if(state.phase==='attack'){
-    if(fights.gang.includes(actor))fights.cancel(actor)
-    else fights.release(actor)
-  }
   actor.linkRecovery=false
   releasedBodies.delete(actor)
 }
@@ -7609,51 +7701,31 @@ function updateReleasedBodies(dt,p){
       if(actor.fall)continue
       if(!state.react){endBodyReaction(actor);continue}
       state.phase='orient'
-      if(!inside && dist(actor,p)<17)life.say(actor,'What just happened?',1.15,true)
     }
     if(actor.fall || actor.dazed>time)continue
-    const gap=dist(actor,p)
-    const canSee=!inside && gap<16 && Math.abs(level(actor)-level(p))<1.6 && lineOpen(actor,p,.18)
+    const sameArea=!!inside===!!actor.indoor
+    const gap=sameArea?dist(actor,p):Infinity
     if(state.phase==='orient'){
       if(time<state.ready)continue
-      if(!canSee){
-        if(!inside && gap<18 && !actor.jade){
-          state.phase='flee'
-          state.until=time+2.6
-          actor.fleeX=actor.x+Math.sin(actor.g.rotation.y)
-          actor.fleeZ=actor.z+Math.cos(actor.g.rotation.y)
-        }else endBodyReaction(actor)
-        continue
+      const canSee=gap<16 && Math.abs(level(actor)-level(p))<1.6 &&
+        (inside?roomSystems.line(actor,p):lineOpen(actor,p,.18))
+      const report=canSee && !actor.jade && !outageAt(actor) && (actor.role==='Officer' ||
+        (inside?roomSystems.targets().some(o=>o!==host && o!==actor && o.role==='Officer' && !o.defeated &&
+          !o.linkRecovery && !(o.dazed>time) && dist(actor,o)<14 && roomSystems.line(actor,o)):policeWithinEarshot(actor)))
+      if(report){
+        if(inside)roomSystems.alarm()
+        else crime(actor.role==='Officer'?18:15,undefined,15)
       }
-      const officer=actor.role==='Officer'
-      const report=!actor.jade&&!outageAt(actor)&&(officer||policeWithinEarshot(actor))
-      if(report)crime(officer?18:12)
-      if(!actor.jade && !actor.upper && (officer || state.rival)){
-        state.phase='attack'
-        state.until=time+7
-      }else{
-        state.phase='flee'
-        state.until=time+3.4
-        actor.fleeX=p.x
-        actor.fleeZ=p.z
+      state.phase='flee'
+      state.until=time+4.4
+      actor.fleeX=canSee && gap>.1?p.x:actor.x+Math.sin(actor.g.rotation.y)
+      actor.fleeZ=canSee && gap>.1?p.z:actor.z+Math.cos(actor.g.rotation.y)
+      if(gap<24){
+        life.say(actor,report?'Police! Somebody took control of me!':'Help! Somebody took control of me!',2.6,true)
+        music.cry(actor.serial??0,gap,stereoPan(actor))
       }
-      life.say(actor,report?'Police! Somebody took control of me!':state.phase==='attack'?'You! Get back here!':'Stay away from me!',2.6,true)
-      music.cry(actor.serial??0,gap,0)
     }
-    if(inside || gap>25){
-      endBodyReaction(actor)
-      continue
-    }
-    if(state.phase==='attack'){
-      if(fights.engage(actor,p,{dt,time,p,jump,ride},state.rival))continue
-      const {x,z}=actor
-      const to=chasePoint(actor,p,time)
-      const factor=Math.min(1,dt*4.4/Math.max(.01,dist(actor,to)))
-      move(actor,(to.x-x)*factor,(to.z-z)*factor)
-      walkStride(actor,x,z,dt)
-    }else if(state.phase==='flee'&&!actor.upper){
-      flee(actor,dt)
-    }
+    if(sameArea && gap<32)flee(actor,dt)
   }
 }
 function policeWithinEarshot(actor){
@@ -8356,6 +8428,7 @@ function update(dt, playerDt = dt) {
   if (shutdown) return
   if(health<=0)return showShutdown()
   if(host!==hero && shellHealth<=0)return breakLink()
+  if(checkControlPower())return
   if(countRace(dt))return
   if(derby?.launch){
     if(ride!==derby.car)return stopDerby()
@@ -8697,6 +8770,7 @@ function update(dt, playerDt = dt) {
   }
   if (health <= 0) return showShutdown()
   if(host!==hero && shellHealth<=0)return breakLink()
+  if(checkControlPower())return
   if (job && !(job.handoffUntil>time) && (!job.course || job.index) && (job.limit -= dt) <= 0) {
     const expired = job
     job = null
@@ -9146,7 +9220,7 @@ function draw(dt = 0, teach = true) {
   else if (doorScene) renderDoorway(doorScene.elapsed,[host],[],[],render)
   else renderAnimation(time, bots, cars, props, heading===null ? render : () => renderUpperBody(host.g,heading,render),activeStrike()?null:host)
   if(shutdown)return shutdown.resetPose()
-  life.draw(p, camera, inside || scan || cupSession || (jade && data.jade.step===0))
+  life.draw(p, camera, scan || cupSession || (!inside && jade && data.jade.step===0), !!inside)
   if (scan) inspector.render(dt)
   drawAltitudeCues(camera, p, [...vehiclesAndCargo, ...bots.filter(o => o.toss)], ride ? 0 : jump, !!(inside || scan || film || railTrip))
   hud(race,entrancePrompt,dt)
